@@ -1,8 +1,8 @@
 {
- "code": 17,
- "name": "0.17",
- "file": "v0.17/household-0.17.apk",
- "sha256": "fd0c1c87492b8b5830cbcb0ca244c6e6f8d268a88ce45184f1030d35ba1b075c",
- "size": 11384439,
- "notes": "Faster screens. A refresh button for the calendar. US holidays. Clearer small events. The home calendar follows the time."
+ "code": 18,
+ "name": "0.18",
+ "file": "v0.18/household-0.18.apk",
+ "sha256": "59f2bf66d16e38f9c4c090aea69ed9f36f7602c998dcbbe4d116a760c202258e",
+ "size": 11388535,
+ "notes": "A better search for Wiz lights, and a way to enter a light's address. The month view no longer cuts things off."
 }
