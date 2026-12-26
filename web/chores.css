@@ -1,0 +1,44 @@
+/* Chores. Uses the prototype's own variables and House's fill idea. */
+.chs{height:100%;display:flex;flex-direction:column}
+.chs>header{background:#d6c3ff;color:#111316;padding:20px 28px 18px;display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;flex:none}.chs>header>div:first-child{flex:1 0 auto}
+.chs>header p{margin-top:4px;font-size:17px;min-height:24px}.chs>header .btn{background:#111316;color:#fff}.chs>header .ib{color:#111316}.chs>header .ib:active{background:#111316;color:#fff}
+.chs>header .seg{background:#fff7}.chs>header .seg .btn{background:none;color:#111316}.chs>header .seg .on{color:#fff}.chs>header .seg .on::before{background:#111316}
+.ch-v,.ch-l{flex:1;overflow:auto}
+.ch-g{display:grid;grid-template-columns:repeat(var(--n),minmax(210px,1fr));gap:4px;align-content:start;padding-bottom:28px}
+/* a person's bar */
+.ch-h{position:relative;overflow:hidden;background:var(--r);color:var(--i);min-height:84px;padding:0 20px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.ch-h>*{position:relative}.ch-h h2{font-size:24px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ch-h span{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ch-h .ch-hf{position:absolute;inset:0;background:var(--c);transform-origin:0 50%;transition:scale .8s var(--ease)}
+.ch-h .ch-hr{position:absolute;right:-260px;top:50%;width:620px;height:620px;margin-top:-310px;border-radius:50%;border:26px solid var(--i);opacity:0;pointer-events:none}
+/* a chore */
+.ch{position:relative;background:var(--soft);overflow:hidden;margin-top:4px;display:flex;align-items:center}
+.ch-m{flex:1;min-height:74px;padding:10px 0 10px 18px;display:flex;align-items:center;gap:14px;transition:color .3s .1s;user-select:none;-webkit-user-select:none}
+.ch-m>span,.ch-m>svg,.ch-o{position:relative}.ch-m b{display:block;font-size:18px;line-height:1.2;font-weight:600;letter-spacing:-.01em;overflow-wrap:anywhere}.ch-m small{display:block;color:var(--dim);line-height:1.3;margin-top:2px;transition:color .3s .1s}.ch-m em{font-style:normal}
+.ch-o{margin-right:6px;transition:color .3s .1s}.ch-m:focus-visible{outline-offset:-4px}
+.ch-f{position:absolute;inset:0;background:var(--c);clip-path:circle(0 at 33px 50%);transition:clip-path .7s var(--ease)}
+.ch-c{width:30px;height:30px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;display:block}
+.ch-c path{stroke-width:2.6;stroke-dasharray:1;stroke-dashoffset:1;opacity:0;transition:stroke-dashoffset .38s .12s var(--ease),opacity .1s .12s}
+.ch-m:active .ch-c{scale:.86}.ch-c{transition:scale .3s var(--ease)}
+.done>.ch-m,.done>.ch-o{color:var(--i)}.done .ch-m small,.done .ch-m .late{color:var(--i)!important}
+.done .ch-f{clip-path:circle(150% at 33px 50%)}.done .ch-c path{stroke-dashoffset:0;opacity:1}
+/* week */
+.ch-l{padding-bottom:40px}.ch-b{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:4px}.ch-b .ch-h{min-height:66px}.ch-b h2{font-size:20px}
+.ch-l>h2{margin:28px 28px 4px}.ch-no{padding:24px 28px}
+.ch-wr{display:grid;grid-template-columns:minmax(220px,2.6fr) repeat(7,minmax(46px,1fr));align-items:stretch;border-bottom:1px solid var(--line);min-height:62px}
+.ch-wr>*{display:grid;place-items:center}.ch-wh{position:sticky;top:0;z-index:3;background:var(--bg);border-bottom:2px solid var(--ink);min-height:0}.ch-wh span{display:flex;justify-content:center;align-items:baseline;gap:6px;padding:10px 4px;font-size:14px;white-space:nowrap}.ch-wh b{font-size:21px;letter-spacing:-.02em}.ch-wh .now{background:var(--ink);color:var(--bg)}
+.ch-n{padding:8px 12px 8px 28px;text-align:left}.ch-wr .ch-n{display:block;place-items:normal}.ch-n b{display:block;font-size:18px;font-weight:600;line-height:1.2;overflow-wrap:anywhere}.ch-n small{color:var(--dim);line-height:1.3;display:block;margin-top:2px}
+.ch-off{display:flex;width:100%;align-items:center;justify-content:space-between;gap:16px;padding-right:28px;min-height:62px;border-bottom:1px solid var(--line)}.ch-off>span:last-child{white-space:nowrap}
+.ch-x{min-width:0;color:var(--dim)}.ch-x .ch-c{width:34px;height:34px;overflow:visible}.ch-x circle{transition:fill .3s,stroke .3s}
+.ch-x.open{color:var(--ink)}.ch-x.miss circle{stroke-dasharray:2.500 3.780}.ch-x.soon{cursor:default}.ch-x.soon circle{r:4px;fill:var(--c);stroke:none}
+.ch-x.done circle{fill:var(--c);stroke:var(--c)}.ch-x.done path{stroke:var(--i);stroke-dashoffset:0;opacity:1}.ch-x:active .ch-c{scale:.86}
+.ch-e{padding:32px 28px}.ch-e p{margin:6px 0 18px}
+/* home screen block */
+.ch-k{height:100%;display:flex;flex-direction:column}.ch-k .link{padding:6px 20px 0;flex:none;gap:12px}.ch-k .ch-sum{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ch-k .hl{margin:0;padding:0}.ch-k .ch-m{min-height:58px;padding:6px 14px 6px 18px}.ch-k .ch-m b{font-size:17px}.ch-k .ch:first-child{margin-top:0}
+/* sheet */
+.ch-s{display:flex;margin-top:8px}.ch-s .btn{flex:1;justify-content:center;padding:0 8px}#ch-t+#chb .ch-s:first-child{margin-top:18px}
+#chf .tag b{font-variant-numeric:tabular-nums;opacity:.8}
+.ch-ds{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:10px}.ch-ds button{min-height:52px;text-align:center;font-weight:600;font-size:15px;background:var(--soft);transition:background-color .25s,color .25s}.ch-ds [aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.ch-ev{display:flex;align-items:center;gap:10px;margin-top:10px;font-weight:600;font-size:18px}.ch-ev b{min-width:36px;text-align:center;font-size:26px;font-variant-numeric:tabular-nums}.ch-ev .ib{background:var(--soft)}.ch-ev .ib:active{background:var(--ink)}
+#ch-say{margin-top:18px;font-size:18px;line-height:1.35;font-weight:500}
+@media(orientation:portrait){.ch-g{grid-template-columns:repeat(min(var(--n),2),minmax(0,1fr));row-gap:28px}.ch-wr{grid-template-columns:minmax(150px,2.2fr) repeat(7,minmax(44px,1fr))}}
+@media(max-width:700px){.chs>header{padding-inline:18px}.ch-g{grid-template-columns:minmax(0,1fr)}.ch-wr{grid-template-columns:repeat(7,1fr);padding-top:4px}.ch-wr .ch-n{grid-column:1/-1;padding:8px 18px 0}.ch-wh>span:first-child{display:none}.ch-wh{padding:0}.ch-wh span{flex-direction:column;align-items:center;gap:0}.ch-x{min-height:48px}.ch-n{padding-left:18px}.ch-b{grid-template-columns:1fr 1fr}}

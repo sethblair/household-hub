@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Devices</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#12151a);--ink:light-dark(#111316,#f0f2f4);--mut:light-dark(#5a5f66,#a2abb5);--line:light-dark(#d9d9d4,#2c323a)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:400 18px/1.45 "Schibsted Grotesk",system-ui,sans-serif}
+main{max-width:34rem;padding:clamp(24px,7vw,72px);margin:0 auto}
+h1{font-size:clamp(32px,6vw,48px);line-height:1.05;letter-spacing:-.03em;margin:0 0 12px}h2{font-size:22px;margin:44px 0 6px}
+p{color:var(--mut);margin:0 0 20px}label{display:block;font-weight:600;margin:20px 0 6px}
+input{width:100%;font:inherit;padding:14px 0;border:0;border-bottom:3px solid var(--ink);background:none;color:inherit}
+#code{font-size:36px;font-weight:700;letter-spacing:.12em}:focus-visible{outline:3px solid #1f4fd8;outline-offset:3px}
+button{font:inherit;font-weight:600;min-height:52px;padding:0 24px;border:0;background:var(--ink);color:var(--bg);margin-top:24px;cursor:pointer}
+button.q{background:none;color:inherit;padding:0 8px;margin:0;text-decoration:underline;text-underline-offset:4px}
+.err{color:light-dark(#b01f37,#ff9aa8);font-weight:600;min-height:1.5em;margin:14px 0 0}
+ul{list-style:none;margin:0;padding:0}li{display:flex;align-items:center;gap:12px;border-top:1px solid var(--line);min-height:64px}li div{flex:1}small{color:var(--mut);display:block}
+.big{font-size:44px;font-weight:700;letter-spacing:.1em;margin:16px 0 0;color:var(--ink)}a{color:inherit}
+</style></head><body><main>
+<p><a href="/">Back to home</a></p><h1>Devices</h1>
+<p>Every screen listed here can see and change the household's data. A Mac can only send what you chose on it.</p>
+<ul id="l"></ul>
+<button id="add">Add a screen</button><p class="big" id="c" role="status"></p><p id="ch"></p>
+<h2>Backup</h2><p>Saves everything in one file, locked with a password. Without the password the file cannot be opened, so keep it somewhere safe.</p>
+<form id="b"><label for="pw">Backup password, 12 characters or more</label><input id="pw" type="password" minlength="12" required autocomplete="new-password"><button>Download backup</button></form>
+<h2>Restore</h2><p>Replaces everything on the hub with the contents of a backup.</p>
+<form id="r"><label for="file">Backup file</label><input id="file" type="file" required><label for="rp">Its password</label><input id="rp" type="password" required autocomplete="off"><button>Replace with this backup</button></form>
+<p class="err" id="e" role="status"></p>
+<script>
+// The tablet app says how tall its keyboard is. Make room, so the field being typed in can scroll above it.
+window.tabletKeyboard=h=>{document.body.style.paddingBottom=h+'px';if(h)requestAnimationFrame(()=>{const e=document.activeElement,r=e?.getBoundingClientRect();if(r&&r.bottom>innerHeight-h-90)scrollBy(0,r.bottom-innerHeight+h+90)})};
+const $=i=>document.getElementById(i),H={'X-Hub':'1','Content-Type':'application/json'},say=t=>$('e').textContent=t;
+const call=async(u,m,b)=>{const r=await fetch(u,{method:m,headers:H,body:b&&JSON.stringify(b)});if(r.status===401)location.replace('/pair');if(!r.ok)throw Error((await r.json()).error);return r};
+async function list(){const ds=await(await call('/api/devices','GET')).json();$('l').replaceChildren(...ds.map(d=>{const li=document.createElement('li'),t=document.createElement('div'),s=document.createElement('small'),b=document.createElement('button');
+t.textContent=d.name+(d.me?' (this screen)':'');s.textContent=(d.kind==='mac'?'Sends reminders, notes and photos. Removing it takes them off the screens. ':'')+'Added '+new Date(d.pairedAt).toLocaleDateString();t.append(s);b.className='q';b.textContent='Remove';b.setAttribute('aria-label','Remove '+d.name);
+b.onclick=async()=>{if(b.dataset.sure){await call('/api/devices/'+d.id,'DELETE').catch(x=>say(x.message));list()}else{b.dataset.sure=1;b.textContent='Tap again to remove'}};li.append(t,b);return li}))}
+$('add').onclick=async()=>{const j=await(await call('/api/pair/code','POST',{})).json();$('c').textContent=j.code.replace(/(....)/,'$1 ');$('ch').textContent=j.address?`On the new screen, connect Tailscale, open ${j.address} and type this code. For the Household app on a Mac, type both there. It works once, for ${j.minutes} minutes.`:'Other devices cannot reach the hub yet. Install Tailscale on the device that runs the hub, sign in, then try again.'};
+$('b').onsubmit=async ev=>{ev.preventDefault();try{const r=await call('/api/backup','POST',{password:$('pw').value}),a=document.createElement('a');a.href=URL.createObjectURL(await r.blob());a.download=`household-${new Date().toISOString().slice(0,10)}.hubbackup`;a.click();$('pw').value='';say('Backup downloaded.')}catch(x){say(x.message)}};
+$('r').onsubmit=async ev=>{ev.preventDefault();try{const u=new Uint8Array(await $('file').files[0].arrayBuffer());let s='';for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode(...u.subarray(i,i+32768));
+await call('/api/restore','POST',{file:btoa(s),password:$('rp').value});$('r').reset();say('Backup restored.')}catch(x){say(x.message)}};
+list().catch(x=>say(x.message));
+</script>
+</main></body></html>

@@ -1,0 +1,12 @@
+.gradle/
+build/
+data/
+*.hubbackup
+local.properties
+mac/build/
+*.p12
+*.keystore
+*.jks
+lineage
+*.orig
+*.rej

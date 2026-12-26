@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>app.householdhub.mac</string>
+<key>CFBundleName</key><string>Household</string>
+<key>CFBundleExecutable</key><string>Household</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>0.1</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>LSMinimumSystemVersion</key><string>14.0</string>
+<key>NSRemindersFullAccessUsageDescription</key><string>Keeps the one list you choose in step with your household tablet.</string>
+<key>NSAppleEventsUsageDescription</key><string>Reads the one Notes folder you choose, to show it on your household tablet.</string>
+<key>NSPhotoLibraryUsageDescription</key><string>Shows the one album you choose on your household tablet.</string>
+<!-- The hub speaks plain http inside Tailscale's encrypted tunnel. HubClient refuses any address outside it. -->
+<key>NSAppTransportSecurity</key><dict><key>NSAllowsArbitraryLoads</key><true/></dict>
+</dict></plist>

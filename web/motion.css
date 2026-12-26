@@ -1,0 +1,52 @@
+/* Motion. The easing matches motion.js. */
+:root{--ease:cubic-bezier(.22,.8,.24,1)}
+.leaving{position:fixed;overflow:hidden;pointer-events:none;z-index:6}
+.ghost{position:fixed!important;margin:0;z-index:7;pointer-events:none}
+.btn,.ib,.tag,.swt,.who button,.sw,.wd3{transition:scale .22s var(--ease),background-color .25s,color .25s,outline-color .2s}
+.btn:active,.tag:active,.who button:active{scale:.96}.ib:active,.swt:active,.sw:active{scale:.92}
+.h-photo,.h-board,.h-note,.h-moon,.h-sky,.ph{transition:scale .35s var(--ease)}.h-photo:active,.h-board:active,.h-note:active,.ph:active{scale:.985}
+.sw::before,.wd3::before,.swt::before{transition:width .25s var(--ease),height .25s var(--ease),box-shadow .25s,border-color .25s}
+.who button::before{transition:background-color .25s}
+.chk::before{transition:background-color .25s,box-shadow .25s}
+/* sliding highlight */
+#rail,.seg,.lists,.nl,.hs-r{isolation:isolate}
+#rail button,.seg .btn,.lists .l,.nl .n,.hs-r .l{position:relative}
+#rail button[aria-current],.seg .btn.on,.lists .l[aria-current],.nl .n[aria-current],.hs-r .l[aria-current]{background:none}
+#rail button[aria-current]::before,.seg .on::before,.lists .l[aria-current]::before,.nl .n[aria-current]::before,.hs-r .l[aria-current]::before{content:"";position:absolute;left:0;top:0;width:100%;height:100%;z-index:-1;background:var(--bg);pointer-events:none}
+#rail button[aria-current]::before{background:var(--c,#fff)}.seg .on::before{background:var(--ink);border-radius:23px}
+.seg .btn:active{scale:none}
+/* panels open and close from their own edge */
+#sheet,#shade,#viewer,#toast{transition:translate .42s var(--ease),scale .42s var(--ease),opacity .3s,display .42s allow-discrete}
+#sheet{animation:none}#sheet[hidden]{translate:100% 0}#shade[hidden],#viewer[hidden],#toast[hidden]{opacity:0}#viewer[hidden]{scale:.98}#toast[hidden]{translate:0 24px}
+#sheet[hidden],#shade[hidden],#viewer[hidden],#toast[hidden]{pointer-events:none}
+@starting-style{#sheet:not([hidden]){translate:100% 0}#shade:not([hidden]),#toast:not([hidden]){opacity:0}#toast:not([hidden]){translate:0 24px}#viewer:not([hidden]){opacity:0}}
+/* arranging, dragging */
+.ev.drag{transition:top .12s ease-out,scale .2s var(--ease);scale:1.02}
+.hbar{animation:fade .3s backwards}.cover{animation:fade .3s backwards}
+@keyframes rise{from{translate:0 100%}}@keyframes fade{from{opacity:0}}
+.edit.again .cover,.hbar:has(+.again){animation:none}
+/* house */
+.hs-t{transition:background-color .4s,color .3s}.hs-f{transition:width .4s var(--ease),background-color .4s}.hs-m:active .hs-f{transition:none}
+/* weather frame */
+#wxf{opacity:0;transition:opacity .45s}#wxf.ready{opacity:1}
+.nowl{transition:top 1s}
+@media(prefers-reduced-motion:reduce){*,*::before{transition:none!important}}
+
+/* timers */
+.tms{min-height:100%;display:flex;flex-direction:column;background:#ffb39e;color:#111316}
+.tms header{padding:22px 28px 16px;display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center}.tms header .row{gap:8px}
+.tms .btn{background:#111316;color:#fff}.tms header .btn{min-height:52px;border-radius:26px}
+.tmg{flex:1;display:grid;grid-template-columns:repeat(var(--tc),minmax(0,1fr));grid-auto-rows:minmax(210px,1fr);gap:4px;overflow:hidden}
+.tmr{position:relative;overflow:hidden;background:#ffcdbf;container-type:size;display:flex;flex-direction:column;justify-content:space-between;padding:16px 16px 20px 28px}
+.tmr>*{position:relative}.tmf{position:absolute!important;inset:0;background:var(--hot);transform-origin:0 100%;transition:scale .3s linear}
+.tmh{display:flex;align-items:center;justify-content:space-between;font-size:20px;font-weight:600;min-height:46px}.tmh span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tmx{font-size:min(30cqw,46cqh);line-height:.95;letter-spacing:-.05em;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}.tmx i{font-style:normal;font-variant-numeric:normal;position:relative;top:-.06em}.tmx.long{font-size:min(23cqw,46cqh)}
+.tmr.over .tmf{animation:breathe 2.4s ease-in-out infinite}@keyframes breathe{50%{opacity:.35}}
+.tme{padding:0 28px 28px;display:grid;place-content:center;text-align:center;flex:1}.tme h2{font-size:28px}
+/* length picker */
+.whs{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;position:relative;margin-top:8px;isolation:isolate}
+.whs::before{content:"";position:absolute;left:0;right:0;top:116px;height:48px;background:var(--soft);z-index:-1}
+.whs>div{text-align:center;font-size:14px;color:var(--dim)}
+.wh{height:240px;overflow-y:auto;scroll-snap-type:y mandatory;scrollbar-width:none;overscroll-behavior:contain;color:var(--ink);-webkit-mask:linear-gradient(#0003,#000 40%,#000 60%,#0003);mask:linear-gradient(#0003,#000 40%,#000 60%,#0003)}
+.wh::-webkit-scrollbar{display:none}.wh::before,.wh::after{content:"";display:block;height:96px}.wh i{display:block;height:48px;line-height:48px;scroll-snap-align:center;font:600 30px/48px "Schibsted Grotesk",system-ui,sans-serif;font-variant-numeric:tabular-nums;cursor:pointer}
+.whs .un{display:block;height:20px;line-height:20px}

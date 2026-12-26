@@ -1,0 +1,322 @@
+package hub
+
+import io.ktor.http.*
+import io.ktor.server.application.*
+import io.ktor.server.plugins.origin
+import io.ktor.server.request.*
+import io.ktor.server.response.*
+import io.ktor.server.routing.*
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.*
+import java.io.File
+
+private const val COOKIE = "hub_device"
+private const val MAX_BODY = 20 * 1024 * 1024
+private const val SMALL_BODY = 16 * 1024
+private const val YEAR = 365 * 24 * 3600
+private val DAY = Regex("\\d{4}-\\d{2}-\\d{2}")
+
+private val DeviceKey = io.ktor.util.AttributeKey<Device>("device")
+
+// The weather screen talks to Open-Meteo and the US weather services directly. Pollen comes through /api/pollen.
+// The meals screen searches TheMealDB and the Wikibooks Cookbook directly. Recipes from any other site come through /api/recipe. Nothing else may be contacted.
+private const val CSP = "default-src 'self'; script-src 'self' 'unsafe-inline'; " +
+    "style-src 'self' 'unsafe-inline'; font-src 'self' data:; " +
+    "img-src 'self' data: blob: https://mapservices.weather.noaa.gov https://www.themealdb.com https://upload.wikimedia.org https://thumb.wikimedia.org; " +
+    "connect-src 'self' https://api.open-meteo.com https://air-quality-api.open-meteo.com https://geocoding-api.open-meteo.com https://api.weather.gov https://www.themealdb.com https://en.wikibooks.org; " +
+    "frame-ancestors 'self'; base-uri 'none'; form-action 'self'; object-src 'none'"
+
+class Hub(private val store: Store, private val web: (String) -> ByteArray?, val pairing: Pairing = Pairing(store), private val pollen: Pollen = Pollen(), private val recipes: Recipes = Recipes(), port: CalendarPort? = null, photosDir: File? = null, private val house: House? = null, private val update: UpdatePort? = null) {
+    val cookieName get() = COOKIE
+    private val changes = MutableSharedFlow<String>(extraBufferCapacity = 64, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    /** Null where the hub's device has no calendar of its own, such as a computer. */
+    val calendar = port?.let { CalendarSync(store, it, changed = { changes.tryEmit("docs") }) }
+
+    /** Reminders, notes and photos all come from the Mac companion app, chosen there. */
+    val reminders = RemindersSync(store, changed = { changes.tryEmit("docs") })
+    private val photos = photosDir?.let { Photos(it) }
+
+    init {
+        // Data saved by an older version gets the same check.
+        store.all().forEach { (k, d) -> Clean.doc(k, d.value).let { if (it != d.value) store.put(k, d.rev, it) } }
+    }
+
+    fun install(app: Application) {
+        app.intercept(ApplicationCallPipeline.Plugins) {
+            val res = call.response.headers
+            res.append("Content-Security-Policy", CSP)
+            res.append("X-Content-Type-Options", "nosniff")
+            res.append("Referrer-Policy", "no-referrer")
+            res.append("Cache-Control", "no-store")
+
+            // Both ends: who is asking, and which of this device's addresses they asked. Only this device and the private network count.
+            if (!Network.allowed(call.request.origin.remoteAddress) || !Network.allowed(call.request.local.localAddress) || !Network.allowedHost(call.request.headers["Host"] ?: "")) {
+                call.respondText("Open this page through the household's private network.", status = HttpStatusCode.Forbidden)
+                return@intercept finish()
+            }
+            val path = call.request.path()
+            val api = path.startsWith("/api/")
+            // Another website can send a form here but cannot add this header.
+            if (call.request.httpMethod != HttpMethod.Get && call.request.headers["X-Hub"] != "1") {
+                call.fail(HttpStatusCode.Forbidden, "missing X-Hub header")
+                return@intercept finish()
+            }
+            val device = pairing.deviceFor(call.request.cookies[COOKIE])
+            if (device != null) {
+                // The Mac app may only hand over what was chosen there. It cannot read the household's data, and screens cannot pose as it.
+                val macPath = path.startsWith("/api/mac/")
+                if (if (device.kind == "mac") !macPath else macPath && call.request.httpMethod != HttpMethod.Get) {
+                    call.fail(HttpStatusCode.Forbidden, "not for this device")
+                    return@intercept finish()
+                }
+                call.attributes.put(DeviceKey, device)
+            }
+            else if (path != "/pair" && path != "/api/pair") {
+                if (api) call.fail(HttpStatusCode.Unauthorized, "not paired") else call.respondRedirect("/pair")
+                return@intercept finish()
+            }
+        }
+
+        app.routing {
+            get("/pair") { call.page("pair.html") }
+            get("/devices") { call.page("devices.html") }
+            get("/calendar") { call.page("calendar.html") }
+            get("/update") { call.page("update.html") }
+
+            post("/api/pair") {
+                val b = call.json()
+                val kind = if (b.text("kind") == "mac") "mac" else "screen"
+                val done = pairing.redeem(b.text("code"), b.text("name"), kind)
+                    ?: return@post call.fail(HttpStatusCode.Forbidden, "That code is wrong or has expired.")
+                // Not marked Secure: inside the encrypted tunnel the address is http.
+                call.response.cookies.append(Cookie(COOKIE, done.second, CookieEncoding.RAW, maxAge = YEAR, path = "/", httpOnly = true, extensions = mapOf("SameSite" to "Strict")))
+                call.send(buildJsonObject { put("name", done.first.name); if (kind == "mac") put("token", done.second) })
+            }
+            post("/api/pair/code") { call.send(buildJsonObject { put("code", pairing.newCode()); put("minutes", Pairing.LIFETIME_MS / 60000)
+                val port = call.request.local.localPort
+                put("address", Network.ownAddresses().firstOrNull()?.let { "http://$it:$port" }) }) }
+
+            get("/api/devices") {
+                val me = call.attributes[DeviceKey].id
+                call.send(buildJsonArray {
+                    store.devices().forEach { d -> addJsonObject { put("id", d.id); put("name", d.name); put("pairedAt", d.pairedAt); put("kind", d.kind); put("me", d.id == me) } }
+                })
+            }
+            delete("/api/devices/{id}") {
+                val id = call.parameters["id"]!!
+                val mac = store.devices().any { it.id == id && it.kind == "mac" }
+                if (!store.removeDevice(id)) return@delete call.fail(HttpStatusCode.NotFound, "no such device")
+                // What the Mac brought goes with it. Apple keeps its own copy.
+                if (mac && store.devices().none { it.kind == "mac" }) withContext(Dispatchers.IO) {
+                    reminders.forget()
+                    swap("notes") { Notes.merge(it, emptyList()) }
+                    photos?.let { p -> p.prune(emptyList()); swap("photos") { JsonArray(emptyList()) } }
+                }
+                changes.tryEmit("devices")
+                call.send(buildJsonObject { put("ok", true) })
+            }
+
+            get("/api/docs") { call.send(JsonObject(store.all().mapValues { it.value.toJson() })) }
+            put("/api/docs/{key}") {
+                val key = call.parameters["key"]!!
+                if (!Store.validKey(key)) return@put call.fail(HttpStatusCode.BadRequest, "bad key")
+                val b = call.json(MAX_BODY)
+                val rev = (b["rev"] as? JsonPrimitive)?.longOrNull
+                val value = b["value"]
+                if (rev == null || value == null) return@put call.fail(HttpStatusCode.BadRequest, "need rev and value")
+                when (val r = store.put(key, rev, Clean.doc(key, value))) {
+                    is PutResult.Saved -> { changes.tryEmit("docs"); if (key == "events") calendar?.poke(); call.send(buildJsonObject { put("rev", r.doc.rev) }) }
+                    is PutResult.Conflict -> call.send(r.current?.toJson() ?: buildJsonObject { put("rev", 0) }, HttpStatusCode.Conflict)
+                }
+            }
+
+            // Tells open screens that something changed. They then fetch what they need.
+            get("/api/changes") {
+                val me = call.attributes[DeviceKey].id
+                call.respondTextWriter(ContentType.Text.EventStream) {
+                    val inbox = Channel<String>(Channel.CONFLATED)
+                    val job = call.application.launch { changes.collect { inbox.send(it) } }
+                    try {
+                        write("data: docs\n\n"); flush()
+                        // A removed device loses its open connection too.
+                        while (store.devices().any { it.id == me }) {
+                            write(if (withTimeoutOrNull(20_000) { inbox.receive() } != null) "data: docs\n\n" else ": still here\n\n")
+                            flush()
+                        }
+                    } finally { job.cancel() }
+                }
+            }
+
+            get("/api/pollen") {
+                val q = call.request.queryParameters
+                val name = q["name"].orEmpty().trim()
+                val lat = q["lat"]?.toDoubleOrNull()?.takeIf { it in -90.0..90.0 }
+                val lon = q["lon"]?.toDoubleOrNull()?.takeIf { it in -180.0..180.0 }
+                if (name.length !in 2..80 || lat == null || lon == null) return@get call.fail(HttpStatusCode.BadRequest, "need name, lat and lon")
+                call.send(pollen.at(name, lat, lon) ?: return@get call.fail(HttpStatusCode.NotFound, "no pollen forecast for this place"))
+            }
+
+            get("/api/recipe") {
+                val url = call.request.queryParameters["url"].orEmpty()
+                if (url.length > 2000 || !withContext(Dispatchers.IO) { Recipes.allowed(url) }) return@get call.fail(HttpStatusCode.BadRequest, "need a public https address")
+                val found = runCatching { recipes.read(url) }.getOrElse { return@get call.fail(HttpStatusCode.BadGateway, "that page could not be read") }
+                call.send(found ?: return@get call.fail(HttpStatusCode.NotFound, "no recipe on that page"))
+            }
+
+            get("/api/calendar") {
+                val c = calendar ?: return@get call.send(buildJsonObject { put("supported", false) })
+                val here = Network.thisDevice(call.request.origin.remoteAddress)
+                call.send(withContext(Dispatchers.IO) { JsonObject(c.status() + ("supported" to JsonPrimitive(true)) + ("local_device" to JsonPrimitive(here))) })
+            }
+            put("/api/calendar") {
+                val c = calendar ?: return@put call.fail(HttpStatusCode.NotFound, "no calendar here")
+                val b = call.json()
+                val id = (b["id"] as? JsonPrimitive)?.longOrNull
+                if (id == null && b["id"] != JsonNull) return@put call.fail(HttpStatusCode.BadRequest, "need id")
+                if (!withContext(Dispatchers.IO) { c.choose(id) }) return@put call.fail(HttpStatusCode.NotFound, "That calendar is no longer there.")
+                call.send(buildJsonObject { put("ok", true) })
+            }
+            // Only on the device that runs the hub, so the password never crosses a network on its way here.
+            post("/api/calendar/account") {
+                val c = calendar ?: return@post call.fail(HttpStatusCode.NotFound, "no calendar here")
+                if (!Network.thisDevice(call.request.origin.remoteAddress)) return@post call.fail(HttpStatusCode.Forbidden, "Do this step on the tablet itself.")
+                val b = call.json()
+                try { withContext(Dispatchers.IO) { c.signIn(b.text("name"), b.text("password")) } }
+                catch (e: SignInRefused) { return@post call.fail(HttpStatusCode.BadRequest, "Apple did not accept that. Check the email address and the app-specific password.") }
+                catch (e: IllegalArgumentException) { return@post call.fail(HttpStatusCode.BadRequest, e.message ?: "Check what you typed.") }
+                catch (e: IllegalStateException) { return@post call.fail(HttpStatusCode.BadGateway, "iCloud gave an unexpected answer. Try again later.") }
+                catch (e: java.io.IOException) { return@post call.fail(HttpStatusCode.BadGateway, "iCloud could not be reached. Try again in a moment.") }
+                call.send(buildJsonObject { put("ok", true) })
+            }
+            delete("/api/calendar/account") {
+                val c = calendar ?: return@delete call.fail(HttpStatusCode.NotFound, "no calendar here")
+                withContext(Dispatchers.IO) { c.signOut() }
+                call.send(buildJsonObject { put("ok", true) })
+            }
+            post("/api/calendar/upload") {
+                val c = calendar ?: return@post call.fail(HttpStatusCode.NotFound, "no calendar here")
+                withContext(Dispatchers.IO) { c.upload() }
+                call.send(buildJsonObject { put("ok", true) })
+            }
+
+            // The Mac app chooses one list, one folder and one album, and sends only what is in them. Null disconnects one.
+            get("/api/mac/status") { call.send(buildJsonObject { put("reminders", reminders.status()); put("photos", photos != null) }) }
+            post("/api/mac/reminders") {
+                val b = call.json(MAX_BODY)
+                val name = b.text("list").trim().take(80)
+                if (name.isEmpty()) { withContext(Dispatchers.IO) { reminders.forget() }; return@post call.send(buildJsonObject { put("changes", JsonArray(emptyList())) }) }
+                val items = b.items(5000)?.map { MacReminder(it.text("ext"), it.text("t").take(500), it.text("due").takeIf(DAY::matches), it.text("done") == "true", it.text("app").ifEmpty { null }) }
+                    ?: return@post call.fail(HttpStatusCode.BadRequest, "need items")
+                val out = withContext(Dispatchers.IO) { reminders.choose(name); reminders.push(items) }
+                call.send(buildJsonObject { putJsonArray("changes") { out.forEach { c -> addJsonObject { put("op", c.op); put("app", c.appId); put("ext", c.ext); put("set", c.set) } } } })
+            }
+            post("/api/mac/notes") {
+                val items = call.json(MAX_BODY).items(5000)?.map { MacNote(it.text("id"), it.text("t"), it.text("b"), it.text("at").toLongOrNull() ?: 0) }
+                    ?: return@post call.fail(HttpStatusCode.BadRequest, "need items")
+                withContext(Dispatchers.IO) { swap("notes") { Notes.merge(it, items) } }
+                call.send(buildJsonObject { put("ok", true) })
+            }
+            // Which pictures the hub still needs. Called again after sending them, so screens only learn of pictures that are here.
+            post("/api/mac/photos") {
+                val p = photos ?: return@post call.fail(HttpStatusCode.NotFound, "no photos here")
+                val items = call.json(MAX_BODY).items(Photos.MOST)?.map { MacPhoto(it.text("id"), it.text("w").toIntOrNull() ?: 0, it.text("h").toIntOrNull() ?: 0, it.text("at").toLongOrNull() ?: 0) }
+                    ?: return@post call.fail(HttpStatusCode.BadRequest, "need items")
+                val missing = withContext(Dispatchers.IO) {
+                    p.prune(items)
+                    p.missing(items).also { m -> swap("photos") { p.doc(items.filterNot { it.id in m }) } }
+                }
+                call.send(buildJsonObject { put("missing", JsonArray(missing.map(::JsonPrimitive))) })
+            }
+            put("/api/mac/photo") {
+                val p = photos ?: return@put call.fail(HttpStatusCode.NotFound, "no photos here")
+                val id = call.request.queryParameters["id"].orEmpty()
+                val size = call.request.contentLength()
+                if (id.isEmpty() || size == null || size > Photos.MAX_BYTES) return@put call.fail(HttpStatusCode.BadRequest, "need id and a picture of at most 3 MB")
+                val bytes = call.receive<ByteArray>()
+                if (runCatching { withContext(Dispatchers.IO) { p.save(id, bytes) } }.isFailure) return@put call.fail(HttpStatusCode.BadRequest, "not a usable picture")
+                call.send(buildJsonObject { put("ok", true) })
+            }
+            get("/api/photos/{hash}") {
+                val bytes = withContext(Dispatchers.IO) { photos?.load(call.parameters["hash"]!!) } ?: return@get call.fail(HttpStatusCode.NotFound, "no such picture")
+                call.respondBytes(bytes, ContentType.Image.JPEG)
+            }
+
+            house(house)
+            updates(update)
+
+            post("/api/backup") {
+                val pw = call.json().text("password")
+                if (pw.length < Backup.MIN_PASSWORD) return@post call.fail(HttpStatusCode.BadRequest, "Use at least ${Backup.MIN_PASSWORD} characters.")
+                call.response.header(HttpHeaders.ContentDisposition, "attachment; filename=\"household.hubbackup\"")
+                call.respondBytes(Backup.seal(store.all().mapValues { it.value.value }, pw), ContentType.Application.OctetStream)
+            }
+            post("/api/restore") {
+                val b = call.json(MAX_BODY)
+                val file = runCatching { java.util.Base64.getDecoder().decode(b.text("file")) }.getOrNull()
+                val docs = file?.let { Backup.open(it, b.text("password")) }?.mapValues { (k, v) -> Clean.doc(k, v) }
+                    ?: return@post call.fail(HttpStatusCode.BadRequest, "Wrong password, or not a hub backup.")
+                if (!docs.keys.all(Store::validKey)) return@post call.fail(HttpStatusCode.BadRequest, "Not a hub backup.")
+                if (calendar != null) calendar.startOver { store.restore(docs) }.also { calendar.poke() } else store.restore(docs)
+                reminders.startOver()
+                changes.tryEmit("docs")
+                call.send(buildJsonObject { put("documents", docs.size) })
+            }
+
+            get("/{path...}") {
+                val p = call.parameters.getAll("path").orEmpty().joinToString("/").ifEmpty { "index.html" }
+                val bytes = if (p.split('/').any { it.startsWith(".") }) null else web(p)
+                if (bytes == null) return@get call.respondText("Not found", status = HttpStatusCode.NotFound)
+                if (p != "index.html") return@get call.respondBytes(bytes, ContentType.defaultForFilePath(p))
+                // Added here so the design's own files stay untouched: load shared data before the app starts, sync after it.
+                val html = String(bytes)
+                    .replaceFirst("<script src=\"data.js\">", "<script src=\"/_hub/start.js\"></script>\n<script src=\"data.js\">")
+                    .replace("<script>boot()</script>", "<script src=\"/_hub/sync.js\"></script>\n<script>boot()</script>")
+                call.respondText(html, ContentType.Text.Html)
+            }
+            get("/_hub/{file}") {
+                val f = call.parameters["file"]!!
+                if (f != "start.js" && f != "sync.js") return@get call.respondText("Not found", status = HttpStatusCode.NotFound)
+                call.respondBytes(resource(f)!!, ContentType.Application.JavaScript)
+            }
+        }
+    }
+
+    /** Changes a list that the Mac fills, again if a screen saved it meanwhile. */
+    private fun swap(key: String, change: (List<JsonElement>) -> JsonArray) {
+        while (true) {
+            val d = store.all()[key]
+            val old = (d?.value as? JsonArray).orEmpty()
+            val new = change(old)
+            if (new == JsonArray(old)) return
+            if (store.put(key, d?.rev ?: 0, new) is PutResult.Saved) { changes.tryEmit("docs"); return }
+        }
+    }
+
+    private fun JsonObject.items(most: Int) = (this["items"] as? JsonArray)?.filterIsInstance<JsonObject>()?.take(most)
+    private fun Doc.toJson() = buildJsonObject { put("rev", rev); put("value", value) }
+    private fun JsonObject.text(k: String) = (this[k] as? JsonPrimitive)?.contentOrNull ?: ""
+    private fun resource(name: String) = Hub::class.java.getResourceAsStream("/pages/$name")?.use { it.readBytes() }
+
+    private suspend fun ApplicationCall.page(name: String) = respondBytes(resource(name)!!, ContentType.Text.Html)
+    private suspend fun ApplicationCall.send(j: JsonElement, status: HttpStatusCode = HttpStatusCode.OK) = respondText(j.toString(), ContentType.Application.Json, status)
+    private suspend fun ApplicationCall.fail(status: HttpStatusCode, why: String) = send(buildJsonObject { put("error", why) }, status)
+
+    private suspend fun ApplicationCall.json(most: Int = SMALL_BODY): JsonObject {
+        if ((request.contentLength() ?: Long.MAX_VALUE) > most) throw io.ktor.server.plugins.PayloadTooLargeException(most.toLong())
+        return runCatching { Json.parseToJsonElement(receiveText()) as JsonObject }
+            .getOrElse { throw io.ktor.server.plugins.BadRequestException("not a JSON object") }
+    }
+}
+
+/** Serves files from a folder and nothing outside it. */
+fun folder(root: File): (String) -> ByteArray? {
+    val base = root.canonicalFile
+    return { p -> File(base, p).canonicalFile.takeIf { it.startsWith(base) && it.isFile }?.readBytes() }
+}

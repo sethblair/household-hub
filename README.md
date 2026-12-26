@@ -1,0 +1,62 @@
+# Household hub
+
+A shared home screen for calendar, reminders, weather, notes, photos and a whiteboard. One device runs the hub,
+and the wall tablet and any paired browser show the same data.
+
+Status: early. The calendar and the Mac app are built but not yet proven with real Apple data. Wiz and Govee control is built and tested only with stand-in devices.
+
+- `hub/` The server: storage, device pairing, sync and locked backups. Plain JVM code that also runs inside the Android app.
+- `android/` The tablet app: a full-screen view plus the hub running in the background.
+- `mac/` A small Mac app that reads one Reminders list, one Notes folder and one photo album. `mac/build.sh` builds it on a Mac.
+- `web/` The design, copied from the prototype. The hub adds its two sync scripts when it serves `index.html`, so these files stay unchanged. `index.html` must keep `<script src="data.js">` and `<script>boot()</script>`.
+- `test/` Merge tests and a test with two real browsers.
+
+## Run it on a computer (Java 17 or later)
+
+    gradle :hub:installDist
+    hub/build/install/hub/bin/hub data web 8420
+
+Open http://localhost:8420 and type the code it prints.
+
+## Build the tablet app
+
+    ANDROID_HOME=/path/to/sdk gradle :android:assembleDebug
+
+## Release and update the tablet app
+
+    ./release.sh /path/to/keys /path/to/output "What is new"
+
+This signs the app and writes `latest.json` beside it. Attach both to a GitHub release tagged `v<version>`. The key folder never belongs in this project. Losing it means the tablet can only take a new version after an uninstall, which erases its data.
+
+The tablet looks for `releases/latest/download/latest.json` every hour. It accepts only a newer version with the same signature, or one that shows the old key handed over to a new one. A person taps Install, or chooses overnight updates. A paired browser can also send a build on the App version page. If the app fails to open three times, a rescue screen in a separate process takes over, and it installs a newer version by itself.
+
+## Calendar
+
+The hub talks to iCloud's calendar service itself, because some tablets have no calendar store. Someone signs in on the hub's own device with an app-specific password, which is locked with a key Android keeps, sent only to Apple's calendar servers and left out of backups. Only the one chosen calendar is read or changed. It changes plain events only. Repeating, all-day, multi-day and guest events are shown but not changed. Titles, places, times and notes are kept in step. Tags and colors stay in the hub (`eventTags`, by event UID). A delete waits 20 seconds for Undo, and if more than five events vanish from a screen at once they are put back.
+
+## Reminders, notes and photos
+
+Apple offers no web service for these, so a Mac signed in to the household's Apple account sends them when it is awake. The lists to share are chosen on the Mac, and nothing outside them leaves it. A paired Mac can use only `/api/mac/`, so it cannot read the household's data.
+
+- Reminders go both ways (`Reminders.kt`). A change on a screen is offered until Apple's list shows it. Deletes wait 20 seconds for Undo, and more than five vanishing at once are put back. Ticked-off ones leave the screens after a week.
+- Notes are shown only. The hub cuts them down to plain formatting, without pictures or attributes. Locked notes are left out.
+- Photos are the newest 500, made smaller, without location. Files stay on the hub and are not in backups.
+
+## Test
+
+    gradle :hub:test
+    node --test test/merge.test.cjs
+    node test/browsers.cjs      # needs Playwright
+    node test/mac.cjs           # needs Playwright
+
+## Security
+
+- The hub answers only its own device and devices on the household's Tailscale network, which encrypts the traffic. Other devices on the Wi-Fi are refused.
+- Every screen is paired with a one-time code and gets its own key. Only a hash of the key is stored. Removing a screen locks it out.
+- Wiz and Govee device addresses and keys stay on the hub. Keys are locked, never shown again and never in backups.
+- Backups are encrypted with AES-256-GCM using a password you choose. They leave out paired screens and provider keys.
+- On Android the data sits in the app's private storage, and Android's cloud backup is turned off for it.
+
+License: to be chosen. Third-party pieces in `web/` are listed in `web/LICENSES.md`.
+
+A debug build (`gradle :android:assembleDebug`) lets anyone with a cable read the app's data. Use a release build on a tablet that holds real data.

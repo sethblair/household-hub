@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tablet home prototype</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="font.css">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="house.css">
+<link rel="stylesheet" href="weather/weather-home.css">
+<link rel="stylesheet" href="motion.css">
+<link rel="stylesheet" href="ambient.css">
+<link rel="stylesheet" href="chores.css">
+<link rel="stylesheet" href="meals.css">
+<link rel="stylesheet" href="soft.css">
+</head>
+<body>
+<nav id="rail" aria-label="Areas"></nav>
+<main id="view" tabindex="-1"></main>
+<div id="shade" hidden></div>
+<aside id="sheet" hidden role="dialog" aria-modal="true"></aside>
+<div id="viewer" hidden role="dialog" aria-label="Photo viewer"></div>
+<div id="toast" role="status" hidden></div>
+<input id="pick" type="file" accept="image/*" multiple hidden>
+<script src="data.js"></script>
+<script src="scenes.js"></script>
+<script src="board.js"></script>
+<script src="weather/stars.js"></script>
+<script src="weather/sky.js"></script>
+<script src="weather/core.js"></script>
+<script src="weather/weather-home.js"></script>
+<script src="weather-link.js"></script>
+<script src="home.js"></script>
+<script src="house.js"></script>
+<script src="app.js"></script>
+<script src="motion.js"></script>
+<script src="apps.js"></script>
+<script src="timer.js"></script>
+<script src="lib/astronomy-2.1.19.min.js"></script>
+<script src="lib/stars.js"></script>
+<script src="sky.js"></script>
+<script src="moon.js"></script>
+<script src="live.js"></script>
+<script src="brief.js"></script>
+<script src="saver.js"></script>
+<script src="sense.js"></script>
+<script src="settings.js"></script>
+<script src="chores.js"></script>
+<script src="keys.js"></script>
+<script src="meals-data.js"></script>
+<script src="meals.js"></script>
+<script src="details.js"></script>
+<script>boot()</script>
+</body>
+</html>

@@ -1,0 +1,103 @@
+package hub
+
+import kotlinx.serialization.json.*
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import java.io.File
+import java.net.InetAddress
+import kotlin.io.path.createTempDirectory
+import kotlin.test.*
+
+class HouseTest {
+    private val dir: File = createTempDirectory("house").toFile()
+    private val open = mutableListOf<AutoCloseable>()
+    private val hexKey = "00112233445566778899aabbccddeeff"
+    private val key = hexKey.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+    private var time = 1_000_000L
+    @AfterTest fun clean() { open.forEach { it.close() }; dir.deleteRecursively() }
+
+    private fun light(n: Int, module: String = "ESP01_SHRGB1C_31", room: Int = 7, key: ByteArray? = null) = FakeWiz("127.0.0.$n", "a8bb500600%02d".format(n), module, room, key).also { open += it }
+    private fun house(vararg l: FakeWiz, govee: FakeGovee? = null) = House(Store(dir), TestVault(), testWiz(l.map { it.ip }), Govee((govee?.url ?: "http://127.0.0.1:9/").toHttpUrl())) { time }
+    private fun House.look(): List<JsonObject> { time += 5000; return status()["devices"]!!.jsonArray.map { it.jsonObject } }
+    private fun JsonObject.s(k: String) = this[k]!!.jsonPrimitive.content
+
+    @Test fun `finds lights and plugs, once each`() {
+        val h = house(light(11), light(12, "ESP56_SHTW3_01"), light(13, "ESP06_SHDW1_01", 8), light(14, "ESP10_SOCKET_06", 8))
+        assertEquals(4, h.findWiz()); assertEquals(0, h.findWiz())
+        val d = h.look()
+        assertEquals(listOf("b,k,c", "b,k", "b", ""), d.map { it["can"]!!.jsonArray.joinToString(",") { c -> c.jsonPrimitive.content } })
+        assertEquals(listOf("light", "light", "light", "plug"), d.map { it.s("kind") })
+        assertEquals(listOf("Wiz room 1", "Wiz room 1", "Wiz room 2", "Wiz room 2"), d.map { it.s("room") })
+        assertFalse("127.0.0" in d.toString(), "addresses stay in the hub")
+        assertEquals(4, house().look().size, "kept after a restart")
+    }
+
+    @Test fun `changes reach the light and come back`() {
+        val l = light(21); val h = house(l); h.findWiz(); val id = h.look()[0].s("id")
+        h.set(id, Wish(null, 30, null, "#ff3b30"))
+        assertEquals("true", l.pilot.s("state")); assertEquals("30", l.pilot.s("dimming")); assertFalse("temp" in l.pilot)
+        assertEquals(listOf("1", "30", "#ff3b30"), h.look()[0].let { listOf(it.s("on"), it.s("b"), it.s("c")) })
+        h.set(id, Wish(null, null, 9000, null))
+        assertEquals("6500", l.pilot.s("temp"), "kept within what the light can do")
+        assertEquals("", h.look()[0].s("c"))
+        h.set(id, Wish(false, null, null, null)); assertEquals("0", h.look()[0].s("on"))
+        h.set(id, Wish(true, 1, null, null)); assertEquals("10", l.pilot.s("dimming"))
+        // Someone uses the Wiz app.
+        l.pilot = buildJsonObject { put("state", false); put("dimming", 80); put("temp", 4000) }
+        assertEquals(listOf("0", "80", "4000"), h.look()[0].let { listOf(it.s("on"), it.s("b"), it.s("k")) })
+    }
+
+    @Test fun `newer lights need the signing key`() {
+        val l = light(31, key = key); val h = house(l); h.findWiz(); val id = h.look()[0].s("id")
+        val e = assertFailsWith<House.Problem> { h.set(id, Wish(true, null, null, null)) }
+        assertEquals("key", e.code); assertEquals("false", l.pilot.s("state"))
+        assertFailsWith<House.Problem> { h.setKey("Wiz", "nope") }
+        h.setKey("Wiz", "ff".repeat(16)); assertTrue("did not accept" in assertFailsWith<House.Problem> { h.set(id, Wish(true, null, null, null)) }.message!!)
+        h.setKey("Wiz", hexKey); h.set(id, Wish(true, 40, null, null)); assertEquals("40", l.pilot.s("dimming"))
+        assertFalse(dir.walk().filter { it.isFile }.any { hexKey in it.readText() }, "the key is locked on disk")
+    }
+
+    @Test fun `a silent light shows as not responding and comes back`() {
+        val l = light(41); val h = house(l); h.findWiz(); val id = h.look()[0].s("id")
+        l.silent = true; repeat(3) { h.look() }
+        assertEquals("1", h.look()[0].s("off")); assertFailsWith<House.Problem> { h.set(id, Wish(true, null, null, null)) }
+        l.silent = false; assertEquals("0", h.look()[0].s("off"))
+    }
+
+    @Test fun `a light with a new address is found again`() {
+        val old = light(51); val moved = FakeWiz("127.0.0.52", "a8bb50060051").also { open += it; it.silent = true }
+        val h = house(old, moved); h.findWiz(); val id = h.look()[0].s("id")
+        old.silent = true; moved.silent = false; time += 200_000
+        repeat(5) { h.look() }
+        assertEquals("0", h.look()[0].s("off")); h.set(id, Wish(true, null, null, null)); assertEquals("true", moved.pilot.s("state"))
+    }
+
+    @Test fun `only home addresses are ever contacted`() {
+        val l = light(61)
+        val w = Wiz(TEST_PORT)
+        assertNull(w.traits(InetAddress.getByName(l.ip))); assertTrue(w.read(mapOf(l.mac to InetAddress.getByName(l.ip)), waitMs = 200).isEmpty()); assertEquals(0, l.asked)
+    }
+
+    @Test fun `names, rooms and favorites`() {
+        val h = house(light(71)); h.findWiz(); val id = h.look()[0].s("id")
+        h.edit(id, " Reading lamp\n", "Den", true)
+        assertEquals(listOf("Reading lamp", "Den", "1"), h.look()[0].let { listOf(it.s("name"), it.s("room"), it.s("fav")) })
+        assertFailsWith<House.Problem> { h.edit(id, "  ", null, null) }
+        h.forget(id); assertTrue(h.look().isEmpty()); assertFailsWith<House.Problem> { h.set(id, Wish(true, null, null, null)) }
+    }
+
+    @Test fun `govee devices, changes and limits`() {
+        val g = FakeGovee().also { open += it }; val h = house(govee = g)
+        assertTrue("did not accept" in assertFailsWith<House.Problem> { h.setKey("Govee", "wrong-key-1234567890") }.message!!)
+        assertTrue(h.look().isEmpty())
+        h.setKey("Govee", g.key)
+        val d = h.look(); assertEquals(listOf("Lyra lamp", "Coffee plug"), d.map { it.s("name") })
+        assertEquals(listOf("1", "40", "#2f6bff"), d[0].let { listOf(it.s("on"), it.s("b"), it.s("c")) })
+        val reads = g.reads; repeat(5) { h.look() }; assertEquals(reads, g.reads, "not read again within a minute")
+        h.set(d[0].s("id"), Wish(null, 70, 3000, null)); assertEquals(listOf("colorTemperatureK" to 3000, "brightness" to 70), g.sent.toList())
+        h.set(d[1].s("id"), Wish(false, 50, null, null)); assertEquals("powerSwitch" to 0, g.sent.last())
+        assertFalse(h.status().toString().let { g.key in it || "AA:BB" in it }); assertFalse(dir.walk().filter { it.isFile }.any { g.key in it.readText() })
+        g.busy = true; assertTrue("fewer" in assertFailsWith<House.Problem> { h.set(d[0].s("id"), Wish(true, null, null, null)) }.message!!); g.busy = false
+        h.edit(d[0].s("id"), "Corner", "Den", null); h.loadGovee(); assertEquals("Corner", h.look()[0].s("name"))
+        h.dropKey("Govee"); assertTrue(h.look().isEmpty())
+    }
+}

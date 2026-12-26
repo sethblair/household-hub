@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Calendar</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#12151a);--ink:light-dark(#111316,#f0f2f4);--mut:light-dark(#5a5f66,#a2abb5);--line:light-dark(#d9d9d4,#2c323a)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:400 18px/1.45 "Schibsted Grotesk",system-ui,sans-serif}
+main{max-width:34rem;padding:clamp(24px,7vw,72px);margin:0 auto}
+h1{font-size:clamp(32px,6vw,48px);line-height:1.05;letter-spacing:-.03em;margin:0 0 12px}h2{font-size:22px;margin:44px 0 6px}
+p{color:var(--mut);margin:0 0 20px}label{display:block;font-weight:600;margin:20px 0 6px}
+input{width:100%;font:inherit;padding:14px 0;border:0;border-bottom:3px solid var(--ink);background:none;color:inherit}
+#code{font-size:36px;font-weight:700;letter-spacing:.12em}:focus-visible{outline:3px solid #1f4fd8;outline-offset:3px}
+button{font:inherit;font-weight:600;min-height:52px;padding:0 24px;border:0;background:var(--ink);color:var(--bg);margin-top:24px;cursor:pointer}
+button.q{background:none;color:inherit;padding:0 8px;margin:0;text-decoration:underline;text-underline-offset:4px}
+.err{color:light-dark(#b01f37,#ff9aa8);font-weight:600;min-height:1.5em;margin:14px 0 0}
+ul{list-style:none;margin:0;padding:0}li{display:flex;align-items:center;gap:12px;border-top:1px solid var(--line);min-height:64px}li div{flex:1}small{color:var(--mut);display:block}
+.big{font-size:44px;font-weight:700;letter-spacing:.1em;margin:16px 0 0;color:var(--ink)}a{color:inherit}
+ol{color:var(--mut);margin:0 0 20px;padding-left:1.3em}ol li{display:list-item;border:0;min-height:0;margin:8px 0}[hidden]{display:none!important}
+</style></head><body><main>
+<p><a href="/">Back to home</a></p><h1>Calendar</h1>
+<p id="now">Checking the calendar…</p>
+<form id="in" hidden>
+<ol><li>On your phone or computer, sign in at account.apple.com. Under Sign-In and Security, choose App-Specific Passwords and make one named “Tablet”.</li><li>Type it here. It is locked on this tablet and sent only to Apple. You can cancel it at Apple at any time.</li></ol>
+<label for="nm">Apple Account email</label><input id="nm" type="email" required autocomplete="off" autocapitalize="none">
+<label for="pw">App-specific password, like abcd-efgh-ijkl-mnop</label><input id="pw" type="password" required autocomplete="off" autocapitalize="none" spellcheck="false">
+<p style="margin:12px 0 0">Never type your main Apple password here.</p><button>Connect</button></form>
+<div id="pick" hidden><ul id="l"></ul>
+<p>Only the calendar you choose is shown. Changes made here go to that calendar, and everyone who shares it sees them.</p></div>
+<div id="old" hidden><h2>Events typed here before</h2><p id="ot"></p><button id="up">Add them to the calendar</button></div>
+<p id="out" hidden><button class="q" id="so">Sign out of iCloud</button></p>
+<p class="err" id="e" role="status"></p>
+<script>
+// The tablet app says how tall its keyboard is. Make room, so the field being typed in can scroll above it.
+window.tabletKeyboard=h=>{document.body.style.paddingBottom=h+'px';if(h)requestAnimationFrame(()=>{const e=document.activeElement,r=e?.getBoundingClientRect();if(r&&r.bottom>innerHeight-h-90)scrollBy(0,r.bottom-innerHeight+h+90)})};
+const $=i=>document.getElementById(i),H={'X-Hub':'1','Content-Type':'application/json'},say=t=>$('e').textContent=t||'';
+const call=async(u,m,b)=>{const r=await fetch(u,{method:m,headers:H,body:b&&JSON.stringify(b)});if(r.status===401)location.replace('/pair');if(!r.ok)throw Error((await r.json()).error||'That did not work. Try again.');return r};
+const plural=n=>n===1?'1 event was':n+' events were';
+async function show(){const s=await(await call('/api/calendar','GET')).json(),cs=s.calendars||[],on=cs.find(c=>c.id===s.chosen);
+const here=s.supported&&!s.allowed&&s.local_device;
+$('now').textContent=!s.supported?'This hub has no calendar connection.':!s.allowed?(here?'Connect your iCloud account, then choose the one household calendar.':'Open this page on the tablet itself to connect iCloud.'):on?`Connected to ${on.name}. Last checked ${s.synced?new Date(s.synced).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}):'just now'}.`:cs.length?'Choose the household calendar.':'No calendars were found.';
+$('in').hidden=!here;$('pick').hidden=!cs.length;$('out').hidden=!s.allowed;
+$('old').hidden=!s.local;$('ot').textContent=`${plural(s.local)} added here before the calendar was connected. So far only this app shows ${s.local===1?'it':'them'}.`;say(s.problem);
+$('l').replaceChildren(...cs.map(c=>{const li=document.createElement('li'),t=document.createElement('div'),m=document.createElement('small'),b=document.createElement('button'),me=c.id===s.chosen;
+t.textContent=c.name;m.textContent=c.account+(c.writable?'':', view only');t.append(m);b.className='q';b.textContent=me?'Disconnect':'Choose';b.setAttribute('aria-label',b.textContent+' '+c.name);
+b.onclick=()=>{b.disabled=true;act(()=>call('/api/calendar','PUT',{id:me?null:c.id}))};li.append(t,b);return li}))}
+const act=async f=>{try{await f();await show()}catch(x){await show().catch(()=>{});say(x.message)}};
+$('in').onsubmit=async ev=>{ev.preventDefault();const b=ev.submitter;b.disabled=true;say('Connecting to iCloud…');await act(async()=>{await call('/api/calendar/account','POST',{name:$('nm').value.trim(),password:$('pw').value.trim().toLowerCase()});$('in').reset()});b.disabled=false};
+$('so').onclick=()=>{const b=$('so');if(b.dataset.sure){delete b.dataset.sure;b.textContent='Sign out of iCloud';act(()=>call('/api/calendar/account','DELETE'))}else{b.dataset.sure=1;b.textContent='Tap again to sign out'}};$('up').onclick=()=>act(()=>call('/api/calendar/upload','POST',{}));
+show().catch(x=>say(x.message));document.addEventListener('visibilitychange',()=>{if(!document.hidden)show().catch(()=>{})});
+</script>
+</main></body></html>

@@ -1,0 +1,179 @@
+package hub
+
+import io.ktor.client.request.*
+import io.ktor.client.statement.*
+import io.ktor.http.*
+import io.ktor.client.HttpClient
+import io.ktor.server.cio.CIO
+import io.ktor.server.engine.embeddedServer
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.*
+import java.io.File
+import kotlin.io.path.createTempDirectory
+import kotlin.test.*
+
+class HubTest {
+    private val dir: File = createTempDirectory("hub").toFile()
+    @AfterTest fun clean() { dir.deleteRecursively() }
+
+    @Test fun `only this device and the private network get in`() {
+        listOf("127.0.0.1", "::1", "0:0:0:0:0:0:0:1", "100.64.0.1", "100.127.255.254", "fd7a:115c:a1e0::1").forEach { assertTrue(Network.allowed(it), it) }
+        listOf("192.168.1.20", "10.0.0.2", "100.63.0.1", "100.128.0.1", "8.8.8.8", "fd7a:115c:a1e1::1", "example.com", "", "cafe").forEach { assertFalse(Network.allowed(it), it) }
+    }
+
+    @Test fun `a website cannot use its own name for the hub`() {
+        listOf("localhost:8420", "127.0.0.1:8420", "tablet:8420", "tablet.tail1234.ts.net", "100.90.1.2:8420", "[::1]:8420", "[fd7a:115c:a1e0::1]").forEach { assertTrue(Network.allowedHost(it), it) }
+        listOf("evil.example", "evil.example:8420", "192.168.1.5:8420", "", "ts.net.evil.example").forEach { assertFalse(Network.allowedHost(it), it) }
+    }
+
+    @Test fun `codes work once, expire, and stop after five misses`() {
+        var t = 0L
+        val p = Pairing(Store(dir)) { t }
+        val c = p.newCode()
+        val (_, token) = assertNotNull(p.redeem(c.chunked(4).joinToString(" "), "Laptop"))
+        assertEquals("Laptop", p.deviceFor(token)?.name)
+        assertNull(p.redeem(c, "Again"))
+        val old = p.newCode(); t += Pairing.LIFETIME_MS + 1
+        assertNull(p.redeem(old, "Late"))
+        val guessed = p.newCode()
+        repeat(5) { assertNull(p.redeem("1", "Guess")) }
+        assertNull(p.redeem(guessed, "Guess"))
+        assertFalse(token in File(dir, "devices.json").readText())
+    }
+
+    @Test fun `stale writes are refused and data survives a restart`() {
+        val s = Store(dir)
+        assertIs<PutResult.Saved>(s.put("events", 0, JsonPrimitive("a")))
+        assertIs<PutResult.Conflict>(s.put("events", 0, JsonPrimitive("b")))
+        assertIs<PutResult.Saved>(s.put("events", 1, JsonPrimitive("c")))
+        assertEquals(Doc(2, JsonPrimitive("c")), Store(dir).all()["events"])
+        assertFailsWith<IllegalArgumentException> { s.put("../x", 0, JsonNull) }
+    }
+
+    @Test fun `backups open only with the right password`() {
+        val docs = mapOf("notes" to JsonPrimitive("private words"))
+        val f = Backup.seal(docs, "long enough password")
+        assertFalse("private words" in String(f, Charsets.ISO_8859_1))
+        assertEquals(docs, Backup.open(f, "long enough password")?.toMap())
+        assertNull(Backup.open(f, "wrong password here"))
+        assertNull(Backup.open(f.also { it[f.size - 1] = (it[f.size - 1] + 1).toByte() }, "long enough password"))
+        assertNull(Backup.open(ByteArray(10), "x"))
+    }
+
+    private class Ctx(val client: HttpClient)
+
+    // Runs the real server on a free port, so address checks see real addresses.
+    private fun hub(block: suspend Ctx.(Hub) -> Unit) = runBlocking {
+        val web = File(dir, "web").apply { mkdirs() }
+        File(web, "index.html").writeText("<script src=\"data.js\"></script><script>boot()</script>")
+        File(dir, "secret.txt").writeText("secret")
+        val h = Hub(Store(File(dir, "data")), folder(web))
+        val server = embeddedServer(CIO, port = 0, host = "127.0.0.1") { h.install(this) }.start()
+        val port = server.engine.resolvedConnectors().first().port
+        val client = HttpClient(io.ktor.client.engine.cio.CIO) {
+            followRedirects = false
+            install(io.ktor.client.plugins.DefaultRequest) { url("http://127.0.0.1:$port/") }
+        }
+        try { client.use { Ctx(it).block(h) } } finally { server.stop(0, 0) }
+    }
+    private fun HttpRequestBuilder.json(s: String) { header("X-Hub", "1"); setBody(s) }
+    private suspend fun Ctx.pair(h: Hub): String {
+        val r = client.post("/api/pair") { json("""{"code":"${h.pairing.newCode()}","name":"T"}""") }
+        assertEquals(HttpStatusCode.OK, r.status)
+        val set = r.headers["Set-Cookie"]!!
+        assertTrue("HttpOnly" in set && "SameSite=Strict" in set, set)
+        return set.substringBefore(';')
+    }
+
+    @Test fun `nothing is readable before pairing`() = hub {
+        val c = client
+        assertEquals(HttpStatusCode.Unauthorized, c.get("/api/docs").status)
+        assertEquals(HttpStatusCode.Unauthorized, c.get("/api/changes").status)
+        assertEquals("/pair", c.get("/").headers["Location"])
+        assertEquals("/pair", c.get("/_hub/sync.js").headers["Location"])
+        assertEquals(HttpStatusCode.Unauthorized, c.post("/api/pair/code") { json("{}") }.status)
+        assertEquals(HttpStatusCode.Forbidden, c.get("/pair") { header("Host", "evil.example") }.status)
+        assertEquals(HttpStatusCode.OK, c.get("/pair").status)
+    }
+
+    @Test fun `a paired screen reads, writes and can be removed`() = hub { h ->
+        val ck = pair(h)
+        suspend fun put(rev: Int, v: String, marked: Boolean = true) = client.put("/api/docs/fav") { header("Cookie", ck); if (marked) header("X-Hub", "1"); setBody("""{"rev":$rev,"value":$v}""") }
+        assertEquals(HttpStatusCode.Forbidden, put(0, "[]", marked = false).status)
+        assertEquals(HttpStatusCode.OK, put(0, "[1]").status)
+        val clash = put(0, "[2]")
+        assertEquals(HttpStatusCode.Conflict, clash.status)
+        assertEquals("""{"rev":1,"value":[1]}""", clash.bodyAsText())
+        assertTrue("/_hub/start.js" in client.get("/") { header("Cookie", ck) }.bodyAsText())
+        assertEquals(HttpStatusCode.NotFound, client.get("/..%2Fsecret.txt") { header("Cookie", ck) }.status)
+        assertEquals(HttpStatusCode.BadRequest, client.put("/api/docs/fav") { header("Cookie", ck); json("nope") }.status)
+
+        val file = client.post("/api/backup") { header("Cookie", ck); json("""{"password":"correct horse battery"}""") }.readRawBytes()
+        put(1, "[9]")
+        val b64 = java.util.Base64.getEncoder().encodeToString(file)
+        assertEquals(HttpStatusCode.BadRequest, client.post("/api/restore") { header("Cookie", ck); json("""{"file":"$b64","password":"nope"}""") }.status)
+        assertEquals(HttpStatusCode.OK, client.post("/api/restore") { header("Cookie", ck); json("""{"file":"$b64","password":"correct horse battery"}""") }.status)
+        assertEquals("""{"fav":{"rev":3,"value":[1]}}""", client.get("/api/docs") { header("Cookie", ck) }.bodyAsText())
+
+        val id = Json.parseToJsonElement(client.get("/api/devices") { header("Cookie", ck) }.bodyAsText()).jsonArray[0].jsonObject["id"]!!.jsonPrimitive.content
+        client.delete("/api/devices/$id") { header("Cookie", ck); header("X-Hub", "1") }
+        assertEquals(HttpStatusCode.Unauthorized, client.get("/api/docs") { header("Cookie", ck) }.status)
+    }
+
+    private fun pollenPage(lat: String = "39.73", weed: String = "low") = """<input id="pollenlat" class="pollen-lat" type="hidden" value="$lat" /><input id="pollenlng" type="hidden" value="-104.99" />""" +
+        listOf("Thursday December 31", "Friday January 1").joinToString("") {
+            """<p class="date-heading">Denver | $it </p><input data-id="TreesRiskData" type="hidden" value="very-high" /><p class="ppm-level tree-ppm">812 PPM</p><p class="allergen-type tree-type">Cypress/Juniper/Cedar</p>""" +
+            """<input data-id="GrassRiskData" type="hidden" value="low" /><p class="ppm-level grass-ppm">0 PPM</p><input data-id="WeedsRiskData" type="hidden" value="$weed" />"""
+        }
+    private fun pollen(page: () -> String) = Pollen({ clock }, { java.time.LocalDate.of(2026, 12, 31) }) { asked += it; page() }
+    private val asked = mutableListOf<String>()
+    private var clock = 0L
+
+    @Test fun `pollen is read, dated across new year and kept for three hours`() = runBlocking {
+        val p = pollen { pollenPage() }
+        val days = assertNotNull(p.at("Denver, Colorado", 39.74, -104.98))["days"]!!.jsonArray
+        assertEquals(listOf("2026-12-31", "2027-01-01"), days.map { it.jsonObject["date"]!!.jsonPrimitive.content })
+        assertEquals("""{"level":3,"ppm":812,"from":"Cypress/Juniper/Cedar"}""", days[0].jsonObject["tree"].toString())
+        assertTrue(asked.single().endsWith("?city=Denver%2C+Colorado"))
+        clock = 3 * 3600_000L - 1; p.at("Denver, Colorado", 39.74, -104.98); assertEquals(1, asked.size)
+        clock += 1; p.at("Denver, Colorado", 39.74, -104.98); assertEquals(2, asked.size)
+    }
+
+    @Test fun `a wrong town, a changed page or a failure is not available, never low`() = runBlocking {
+        assertNull(pollen { pollenPage(lat = "45.5") }.at("Denver", 39.74, -104.98))
+        assertNull(pollen { pollenPage(weed = "") }.at("Denver", 39.74, -104.98))
+        assertNull(pollen { "<html>New design</html>" }.at("Denver", 39.74, -104.98))
+        val p = pollen { error("offline") }
+        asked.clear()
+        assertNull(p.at("Denver", 39.74, -104.98)); assertNull(p.at("Denver", 39.74, -104.98)); assertEquals(1, asked.size)
+        clock += 10 * 60_000L; p.at("Denver", 39.74, -104.98); assertEquals(2, asked.size)
+    }
+
+    @Test fun `pollen needs pairing and a real place`() = hub { h ->
+        assertEquals(HttpStatusCode.Unauthorized, client.get("/api/pollen?name=Denver&lat=39.7&lon=-105").status)
+        val ck = pair(h)
+        assertEquals(HttpStatusCode.BadRequest, client.get("/api/pollen?name=Denver&lat=x&lon=-105") { header("Cookie", ck) }.status)
+        assertEquals(HttpStatusCode.BadRequest, client.get("/api/pollen?name=Denver&lat=NaN&lon=-105") { header("Cookie", ck) }.status)
+    }
+
+    @Test fun `undated dinners get dates once and keep them`() {
+        val dir = java.nio.file.Files.createTempDirectory("dinners").toFile()
+        try {
+            var day = java.time.LocalDate.of(2026, 12, 31)
+            fun open() = Store(dir) { day }
+            val old = Json.parseToJsonElement("""["Soup","Tacos"]""")
+            val dated = """[{"id":"2026-12-31","t":"Soup"},{"id":"2027-01-01","t":"Tacos"}]"""
+            open().put("meals", 0, old)
+            assertEquals(dated, open().all().getValue("dinners").value.toString())
+            day = day.plusDays(3)
+            val s = open()
+            assertEquals(dated, s.all().getValue("dinners").value.toString())
+            assertTrue("meals" !in s.all())
+            // An older backup is converted too. Dinners that already have dates are left alone.
+            s.restore(mapOf("meals" to old))
+            assertEquals("""[{"id":"2027-01-03","t":"Soup"},{"id":"2027-01-04","t":"Tacos"}]""", s.all().getValue("dinners").value.toString())
+            s.restore(mapOf("meals" to old, "dinners" to Json.parseToJsonElement(dated)))
+            assertEquals(dated, s.all().getValue("dinners").value.toString())
+        } finally { dir.deleteRecursively() }
+    }
+}

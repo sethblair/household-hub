@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>App version</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#12151a);--ink:light-dark(#111316,#f0f2f4);--mut:light-dark(#5a5f66,#a2abb5)}
+*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;background:var(--bg);color:var(--ink);font:400 18px/1.45 "Schibsted Grotesk",system-ui,sans-serif}
+main{max-width:34rem;padding:clamp(24px,7vw,72px);margin:0 auto}
+h1{font-size:clamp(32px,6vw,48px);line-height:1.05;letter-spacing:-.03em;margin:0 0 12px}h2{font-size:22px;margin:44px 0 6px}
+p{color:var(--mut);margin:0 0 20px}#s{color:var(--ink);font-weight:600}#n{white-space:pre-line}a{color:inherit}
+label{display:flex;align-items:center;gap:14px;min-height:52px;font-weight:600}input[type=checkbox]{width:26px;height:26px;accent-color:var(--ink)}
+input[type=file]{font:inherit;width:100%;min-height:52px;padding:10px 0}:focus-visible{outline:3px solid #1f4fd8;outline-offset:3px}
+button{font:inherit;font-weight:600;min-height:52px;padding:0 24px;border:0;border-radius:26px;background:var(--ink);color:var(--bg);cursor:pointer;margin:0 12px 12px 0}
+button:disabled{opacity:.5}.q{background:none;color:inherit;box-shadow:inset 0 0 0 2px var(--mut)}.err{color:light-dark(#b01f37,#ff9aa8);font-weight:600}
+</style></head><body><main>
+<p><a href="/">Back to home</a></p><h1>App version</h1>
+<div id="no" hidden><p>This hub does not run on a tablet, so there is no app to update here.</p></div>
+<div id="on" hidden>
+<p id="s" role="status"></p><p id="n"></p><p class="err" id="e" role="alert"></p>
+<button id="i" hidden>Install</button><button id="c" class="q">Check now</button>
+<label id="ol"><input type="checkbox" id="o">Install new versions overnight</label>
+<h2>Send a version</h2><p>Choose an app file on this computer. It is installed only if it is newer and carries this app's own signature.</p>
+<input type="file" id="f" accept=".apk" aria-label="App file"><button id="u" disabled>Send and install</button>
+<div id="t" hidden><h2>This tablet</h2><p>Wi-Fi, updates to Android itself, and the choice of home app.</p><button id="g" class="q">Open tablet settings</button></div>
+</div>
+<script>
+const $=i=>document.getElementById(i),day=t=>new Date(t).toLocaleString([],{dateStyle:'medium',timeStyle:'short'});let was,last;
+const call=async(path,method='GET',body)=>{const r=await fetch('/api/update'+path,{method,headers:{'X-Hub':'1'},body});if(r.status===401)location.replace('/pair');const j=await r.json();if(!r.ok)throw Error(j.error);return j};
+function show(j){$('no').hidden=j.supported;$('on').hidden=!j.supported;if(!j.supported)return;last=j;
+if(was&&was!==j.version){$('e').textContent='';$('f').value=''}was=j.version;
+$('s').textContent=j.installing?'Installing. The tablet closes the app for a moment and opens it again.':j.ready?`Version ${j.ready} is ready. This tablet has ${j.version}.`:`Version ${j.version}`+(j.checked?`, up to date on ${day(j.checked)}`:'');
+$('n').textContent=j.ready?j.notes||'':j.source?'':'This version does not look for updates by itself yet.';if(j.problem)$('e').textContent=j.problem;
+$('i').hidden=!j.ready||j.installing;$('c').hidden=$('ol').hidden=!j.source;$('o').checked=j.overnight}
+const act=(b,f)=>async()=>{b.disabled=true;$('e').textContent='';try{show(await f())}catch(x){$('e').textContent=x.message==='Failed to fetch'?'The tablet did not answer.':x.message}b.disabled=false};
+$('i').onclick=act($('i'),()=>call('/install','POST'));$('c').onclick=act($('c'),()=>call('/check','POST'));$('o').onchange=act($('o'),()=>call('/overnight/'+ +$('o').checked,'PUT'));
+$('f').onchange=()=>$('u').disabled=!$('f').files.length;$('u').onclick=act($('u'),()=>{$('s').textContent='Sending…';return call('/file','PUT',$('f').files[0])});
+if(window.TabletScreen?.openSettings){$('t').hidden=false;$('g').onclick=()=>TabletScreen.openSettings()}
+const look=()=>call('').then(show).catch(()=>{if(last?.installing)$('s').textContent='The tablet is restarting the app…'});look();setInterval(look,4000);
+</script>
+</main></body></html>

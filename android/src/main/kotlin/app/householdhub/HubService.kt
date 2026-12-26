@@ -1,0 +1,66 @@
+package app.householdhub
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
+import hub.CalDav
+import hub.House
+import hub.Hub
+import hub.Store
+import io.ktor.server.cio.CIO
+import io.ktor.server.engine.EmbeddedServer
+import io.ktor.server.engine.embeddedServer
+import java.io.File
+import java.io.FileNotFoundException
+
+/** Keeps the hub running while the tablet shows something else, and restarts it after a reboot. */
+class HubService : Service() {
+    private var server: EmbeddedServer<*, *>? = null
+
+    override fun onBind(intent: Intent?) = null
+
+    override fun onCreate() {
+        super.onCreate()
+        getSystemService(NotificationManager::class.java)
+            .createNotificationChannel(NotificationChannel("hub", "Household hub", NotificationManager.IMPORTANCE_LOW))
+        val note = Notification.Builder(this, "hub").setSmallIcon(android.R.drawable.ic_menu_my_calendar)
+            .setContentTitle("Household hub is running").setOngoing(true).build()
+        if (Build.VERSION.SDK_INT >= 34) startForeground(1, note, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        else startForeground(1, note)
+        // The app keeps failing to open. The rescue screen takes over until a newer version arrives.
+        if (Health.stuck(this)) return stopSelf()
+        Updates.schedule(this)
+        server = embeddedServer(CIO, port = PORT, host = "0.0.0.0") { hub(this@HubService).install(this) }.start()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int) = START_STICKY
+
+    override fun onDestroy() {
+        server?.stop(200, 1000)
+        super.onDestroy()
+    }
+
+    companion object {
+        const val PORT = 8420
+        private var shared: Hub? = null
+
+        /** One hub per app, used by both the service and the screen. */
+        @Synchronized fun hub(c: Context): Hub = shared ?: c.applicationContext.let { app ->
+            File(app.filesDir, "hub").let { dir -> val store = Store(dir); Hub(store, { path ->
+                try { app.assets.open("web/$path").use { it.readBytes() } } catch (_: FileNotFoundException) { null }
+            }, port = CalDav(store, KeystoreVault()), photosDir = dir, house = House(store, KeystoreVault()), update = Updates(app)) }.also { shared = it; it.calendar?.start() }
+        }
+
+        fun start(c: Context) { c.startForegroundService(Intent(c, HubService::class.java)) }
+    }
+}
+
+class BootReceiver : BroadcastReceiver() {
+    override fun onReceive(c: Context, i: Intent) { if (i.action == Intent.ACTION_BOOT_COMPLETED) HubService.start(c) }
+}

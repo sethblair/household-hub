@@ -1,0 +1,95 @@
+// Keeps this screen and the hub in step. Loaded after the app, whose shared state is the global `S`.
+const HubMerge=(()=>{
+const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+const byId=v=>Array.isArray(v)&&v.every(x=>x&&typeof x==='object'&&typeof x.id==='string');
+const flat=v=>Array.isArray(v)&&v.every(x=>typeof x!=='object');
+const obj=v=>v&&typeof v==='object'&&!Array.isArray(v);
+// Order matters in some lists: the first weather place is home. Keep the order of the side that moved things, this
+// screen's if both did, and put what only the other side has right after the item it followed there.
+function order(b,m,t){const both=new Set(b.filter(x=>m.includes(x)&&t.includes(x))),seq=l=>l.filter(x=>both.has(x)).join('\n');
+const[lead,rest]=seq(m)!==seq(b)?[m,t]:[t,m],out=[...lead];
+rest.forEach((x,i)=>{if(!out.includes(x))out.splice(i?out.indexOf(rest[i-1])+1:0,0,x)});return out}
+// Three-way merge. `base` is what both sides last agreed on. A real clash keeps this screen's version.
+// With `gone`, a deletion wins even if the other side changed the item.
+function merge(base,mine,theirs,gone){
+if(same(mine,theirs)||same(mine,base))return theirs;
+if(same(theirs,base))return mine;
+if(byId(mine)&&byId(theirs)&&(base===undefined||byId(base))){
+const B=new Map((base||[]).map(x=>[x.id,x])),M=new Map(mine.map(x=>[x.id,x])),T=new Map(theirs.map(x=>[x.id,x])),out=[];
+for(const id of order([...B.keys()],[...M.keys()],[...T.keys()])){const b=B.get(id),m=M.get(id),t=T.get(id);
+if(m&&t)out.push(merge(b,m,t));
+// Deleted on one side: stays deleted unless the other side edited it meanwhile.
+else if(!b||(!gone&&!same(b,m||t)))out.push(m||t)}
+return out}
+if(flat(mine)&&flat(theirs)&&flat(base)){
+// Same length: a list by position, where each place has its own meaning. Otherwise a list of choices, such as favorites.
+if(mine.length===base.length&&theirs.length===base.length)return mine.map((m,i)=>m===base[i]?theirs[i]:m);
+return[...theirs.filter(x=>mine.includes(x)||!base.includes(x)),...mine.filter(x=>!theirs.includes(x)&&!base.includes(x))]}
+// Things without ids, such as strokes on a board: keep what either side added, drop what either side removed.
+if(Array.isArray(mine)&&Array.isArray(theirs)){const J=l=>new Set((l||[]).map(x=>JSON.stringify(x))),b=J(base),m=J(mine),t=J(theirs);
+return[...theirs.filter(x=>{const j=JSON.stringify(x);return m.has(j)||!b.has(j)}),...mine.filter(x=>{const j=JSON.stringify(x);return!t.has(j)&&!b.has(j)})]}
+if(obj(mine)&&obj(theirs)){const b=obj(base)?base:{},out={};
+for(const k of new Set([...Object.keys(theirs),...Object.keys(mine)])){const im=k in mine,it=k in theirs;
+if(im&&it)out[k]=merge(b[k],mine[k],theirs[k]);
+else if(!(k in b)||!same(b[k],im?mine[k]:theirs[k]))out[k]=im?mine[k]:theirs[k]}
+return out}
+return mine}
+return{merge,same}})();
+if(typeof module!=='undefined')module.exports=HubMerge;
+else(()=>{
+const{merge,same}=HubMerge,copy=v=>JSON.parse(JSON.stringify(v)),head={'X-Hub':'1','Content-Type':'application/json'};
+// Notes are HTML. Anything that arrives from another screen is cut down to plain formatting first.
+const OK=new Set(['P','DIV','BR','B','STRONG','I','EM','U','S','H1','H2','H3','UL','OL','LI','SPAN','BLOCKQUOTE']);
+const clean=h=>{const d=new DOMParser().parseFromString(String(h??''),'text/html');
+[...d.body.querySelectorAll('*')].reverse().forEach(e=>{if(/^(SCRIPT|STYLE|IFRAME|OBJECT|TEMPLATE|SVG|MATH)$/i.test(e.tagName))return e.remove();
+if(!OK.has(e.tagName))return e.replaceWith(...e.childNodes);[...e.attributes].forEach(a=>e.removeAttribute(a.name))});return d.body.innerHTML};
+const safe=(k,v)=>k==='notes'&&Array.isArray(v)?v.map(n=>({...n,b:clean(n.b)})):v;
+// Never swap data under someone's fingers.
+let down=false,again=false,busy=false,timer;
+const idle=()=>!down&&document.querySelector('#sheet').hidden&&document.querySelector('#viewer').hidden&&!H.edit&&!/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)&&!document.activeElement?.isContentEditable&&!(cur==='board'&&Date.now()-lastTouch<3000);
+let lastTouch=0;
+for(const t of['pointerdown','pointerup','pointercancel'])addEventListener(t,()=>{down=t==='pointerdown';lastTouch=Date.now()},true);
+const badge=document.createElement('div');badge.id='hub-off';badge.setAttribute('role','status');badge.hidden=true;
+badge.style.cssText='position:fixed;left:50%;bottom:10px;transform:translateX(-50%);background:#111316;color:#fff;padding:8px 14px;font:600 14px/1.3 inherit;z-index:50;pointer-events:none';
+badge.textContent='Not connected to the hub. Changes are kept here for now.';document.body.append(badge);
+// Pictures from the household's album. The list is shared; the files stay on the hub.
+const album=()=>{const v=(S.photos||[]).map(p=>({id:p.id,url:'/api/photos/'+encodeURIComponent(p.id),w:p.w,h:p.h,at:p.t,al:'',t:new Date(p.t).toLocaleDateString(undefined,{day:'numeric',month:'long',year:'numeric'})}));
+U.mine=[...U.mine.filter(p=>!p.at),...v]};album();
+const online=on=>{HUB.offline=!on;badge.hidden=on};
+const soon=(ms=300)=>{clearTimeout(timer);timer=setTimeout(sync,ms)};
+async function sync(){
+if(busy){again=true;return}busy=true;
+try{const r=await fetch('/api/docs');if(r.status===401)return location.replace('/pair');if(!r.ok)throw 0;
+const docs=await r.json();online(true);
+let changed=false,waiting=false;
+// Dinners are shared by date. The old undated list never leaves this screen.
+if(typeof dinners==='function'){dinners();delete S.meals}
+// The seed goes first: a screen that sees today's seed will not move the sample dates again.
+for(const k of new Set(['seed',...Object.keys(docs),...Object.keys(S)])){if(HUB.own.has(k))continue;
+const d=docs[k],mine=S[k];
+if(d&&d.rev!==HUB.rev[k]){
+if(!idle()&&!same(d.value,mine)){waiting=true;continue}
+const theirs=safe(k,d.value),m=mine===undefined?theirs:merge(HUB.base[k],mine,theirs,k==='timers');
+HUB.base[k]=copy(theirs);HUB.rev[k]=d.rev;
+if(!same(m,mine)){S[k]=copy(m);changed=true}}
+if(S[k]!==undefined&&!same(S[k],HUB.base[k])){const v=copy(S[k]);
+const p=await fetch('/api/docs/'+k,{method:'PUT',headers:head,body:JSON.stringify({rev:HUB.rev[k]||0,value:v})});
+if(p.ok){HUB.base[k]=v;HUB.rev[k]=(await p.json()).rev}
+else if(p.status===409)again=true;
+else if(p.status===401)return location.replace('/pair');
+else throw 0}}
+if(changed){syncTags();album();localSet.call(localStorage,HUB.KEY,JSON.stringify(S));if(cur==='board')B.v=null;render()}
+if(waiting)soon(1500);
+}catch{online(false);soon(5000)}
+finally{busy=false;if(again){again=false;soon(50)}}}
+// The app saves to localStorage after every change. That is the cue to share it.
+const localSet=Storage.prototype.setItem;
+Storage.prototype.setItem=function(k,v){localSet.call(this,k,v);if(this===localStorage&&k===HUB.KEY)soon()};
+// A page for the hub in the app's own Settings.
+if(typeof SECS!=='undefined'){SECS.splice(-1,0,['hub','Screens and backup','house']);
+PAGE.hub=()=>sRow('Calendar','Choose the one household calendar to show','<button class="btn" onclick="location.href=\'/calendar\'">Open</button>')+sRow('Connected screens','Add a phone or computer, or remove one','<button class="btn" onclick="location.href=\'/devices\'">Manage</button>')+sRow('Backup','One file, locked with a password','<button class="btn q" onclick="location.href=\'/devices#b\'">Open</button>')+sRow('App version','See what this tablet runs, and update it','<button class="btn q" onclick="location.href=\'/update\'">Open</button>')+'<p class="dim">Events, reminders, notes and tags are shared by every connected screen. Theme, screensaver, volume and home layout belong to this screen only.</p>'}
+// The wall tablet says once when a new version is ready.
+if(window.TabletScreen){let told;const look=async()=>{try{const u=await(await fetch('/api/update')).json();if(u.ready&&u.ready!==told&&!u.installing&&!u.overnight){told=u.ready;toast(`Version ${u.ready} is ready`,'See it',()=>location.href='/update')}}catch{}};setTimeout(look,20000);setInterval(look,36e5)}
+let es;const listen=()=>{es?.close();es=new EventSource('/api/changes');es.onmessage=()=>soon(50);es.onerror=()=>soon(2000)};
+listen();addEventListener('online',listen);document.addEventListener('visibilitychange',()=>{if(!document.hidden)soon(50)});
+})();

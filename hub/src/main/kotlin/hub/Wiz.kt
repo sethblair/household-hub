@@ -1,0 +1,178 @@
+package hub
+
+import kotlinx.serialization.json.*
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.Inet4Address
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.NetworkInterface
+import java.net.SocketTimeoutException
+import java.util.Base64
+import javax.crypto.Mac
+import javax.crypto.spec.SecretKeySpec
+import kotlin.math.roundToInt
+
+/**
+ * Wiz lights and plugs answer small JSON messages on the home Wi-Fi, without an account.
+ * Newer ones only take changes that are signed with the key of the household's Wiz home,
+ * unless "Allow all controls" is on in the Wiz app.
+ * The message formats follow pywizlight (MIT), https://github.com/sbidy/pywizlight.
+ */
+class Wiz(
+    private val port: Int = 38899,
+    /** Only addresses inside the home are ever written to. */
+    private val atHome: (InetAddress) -> Boolean = { it is Inet4Address && it.isSiteLocalAddress },
+    private val targets: () -> List<InetAddress> = ::everywhereAtHome,
+    private val now: () -> Long = System::currentTimeMillis,
+) {
+    class Refused(val needsKey: Boolean, val badKey: Boolean) : Exception("the device refused the change")
+
+    /** What one device can do. */
+    data class Traits(val kind: String, val can: List<String>, val warmest: Int, val coolest: Int, val dimmest: Int, val room: String?)
+    data class Reading(val on: Boolean, val brightness: Int?, val kelvin: Int?, val color: String?)
+
+    /** Finds devices: address by hardware id. Asks the whole network, and each address too, as some routers drop broadcasts. */
+    fun find(waitMs: Long = 3500): Map<String, InetAddress> {
+        val hello = """{"method":"registration","params":{"phoneMac":"AAAAAAAAAAAA","register":false,"phoneIp":"1.2.3.4","id":"1"}}"""
+        val seen = HashMap<String, InetAddress>()
+        exchange(targets().associateWith { hello }, "registration", waitMs, everyone = true) { from, reply ->
+            reply.result?.text("mac")?.lowercase()?.takeIf(MAC::matches)?.let { seen[it] = from }
+        }
+        return seen
+    }
+
+    fun traits(at: InetAddress): Traits? {
+        val config = ask(at, "getSystemConfig") ?: return null
+        val c = config.result ?: return null
+        val module = c.text("moduleName").orEmpty().substringAfter('_').substringBefore('_')
+        val range = listOf("getModelConfig" to "cctRange", "getUserConfig" to "extRange").firstNotNullOfOrNull { (ask, key) ->
+            ((ask(at, ask)?.result?.get(key)) as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.doubleOrNull?.roundToInt() }?.takeIf { it.isNotEmpty() }
+        }
+        val room = c["roomId"]?.let { (it as? JsonPrimitive)?.contentOrNull }?.takeIf { it != "0" }
+        val can = when {
+            "SOCKET" in module -> emptyList()
+            "RGB" in module -> listOf("b", "k", "c")
+            "TW" in module -> listOf("b", "k")
+            else -> listOf("b")
+        }
+        return Traits(if ("SOCKET" in module) "plug" else "light", can, range?.min() ?: 2700, range?.max() ?: 6500, 10, room)
+    }
+
+    /** Reads many devices at once. A device that is missing from the answer did not reply. [patient] are the ones worth waiting for. */
+    fun read(all: Map<String, InetAddress>, patient: Set<String> = all.keys, waitMs: Long = 1300): Map<String, Reading> {
+        val out = HashMap<String, Reading>()
+        val need = patient.toMutableSet()
+        // The silent ones still get a moment, so one that has power again is noticed.
+        val grace = System.nanoTime() + if (patient.containsAll(all.keys)) 0 else GRACE_MS * 1_000_000
+        exchange(all.values.distinct().associateWith { """{"method":"getPilot","params":{}}""" }, "getPilot", waitMs, done = { need.isEmpty() && System.nanoTime() >= grace }) { from, reply ->
+            val r = reply.result ?: return@exchange
+            // The hardware id is checked, because an address can be handed to another device.
+            val mac = r.text("mac")?.lowercase() ?: return@exchange
+            if (all[mac] == from) { out[mac] = reading(r); need -= mac }
+        }
+        return out
+    }
+
+    /** Returns false when the device did not answer. Throws [Refused] when it said no. */
+    fun set(at: InetAddress, params: JsonObject, key: ByteArray?): Boolean {
+        fun send(signed: Boolean): Pair<Boolean, Int?> {
+            val reply = ask(at, "setPilot", params, key.takeIf { signed }) ?: return false to null
+            return true to (reply["error"] as? JsonObject)?.let { (it["code"] as? JsonPrimitive)?.intOrNull ?: 0 }
+        }
+        val first = send(false)
+        if (!first.first) return false
+        if (first.second == null) return true
+        if (key == null) throw Refused(needsKey = first.second == NOT_SIGNED, badKey = false)
+        val second = send(true)
+        if (!second.first) return false
+        if (second.second != null) throw Refused(needsKey = false, badKey = second.second == WRONG_KEY)
+        return true
+    }
+
+    private fun ask(at: InetAddress, method: String, params: JsonObject = JsonObject(emptyMap()), key: ByteArray? = null): JsonObject? {
+        var got: JsonObject? = null
+        exchange(mapOf(at to message(method, params, key)), method, 2200, done = { got != null }) { _, r -> got = r }
+        return got
+    }
+
+    private fun message(method: String, params: JsonObject, key: ByteArray?): String {
+        if (key == null) return buildJsonObject { put("method", method); put("params", params) }.toString()
+        val stamped = JsonObject(params + ("sigTs" to JsonPrimitive(now() / 1000)))
+        val seal = Mac.getInstance("HmacSHA256").apply { init(SecretKeySpec(key, "HmacSHA256")) }.doFinal(stamped.toString().toByteArray())
+        return buildJsonObject { put("method", method); put("env", "pro"); put("params", stamped); put("hmac", Base64.getEncoder().encodeToString(seal)) }.toString()
+    }
+
+    /** Sends each message, repeats it to those that stay silent, and passes on replies until the time is up or [done]. */
+    private fun exchange(messages: Map<InetAddress, String>, method: String, waitMs: Long, everyone: Boolean = false, done: () -> Boolean = { false }, got: (InetAddress, JsonObject) -> Unit) {
+        if (messages.isEmpty() || !everyone && messages.keys.any { !atHome(it) }) return
+        DatagramSocket().use { socket ->
+            socket.broadcast = true
+            val start = System.nanoTime()
+            fun passed() = (System.nanoTime() - start) / 1_000_000
+            val answered = HashSet<InetAddress>()
+            val sends = ArrayDeque(listOf(0L, waitMs / 4, waitMs / 2))
+            val buffer = ByteArray(4096)
+            while (passed() < waitMs && !done()) {
+                if (sends.isNotEmpty() && passed() >= sends.first()) {
+                    sends.removeFirst()
+                    messages.forEach { (to, text) ->
+                        val bytes = text.toByteArray()
+                        if (to !in answered) runCatching { socket.send(DatagramPacket(bytes, bytes.size, InetSocketAddress(to, port))) }
+                    }
+                }
+                val until = minOf(waitMs, sends.firstOrNull() ?: waitMs) - passed()
+                if (until <= 0) continue
+                socket.soTimeout = until.toInt()
+                val packet = DatagramPacket(buffer, buffer.size)
+                try { socket.receive(packet) } catch (_: SocketTimeoutException) { continue }
+                if (packet.port != port || !atHome(packet.address) || !everyone && packet.address !in messages) continue
+                val reply = runCatching { Json.parseToJsonElement(String(packet.data, 0, packet.length)) as JsonObject }.getOrNull() ?: continue
+                if (reply.text("method") != method) continue
+                answered += packet.address
+                got(packet.address, reply)
+            }
+        }
+    }
+
+    companion object {
+        private const val GRACE_MS = 300L
+        private const val NOT_SIGNED = -32602
+        private const val WRONG_KEY = -32605
+        private val MAC = Regex("[0-9a-f]{12}")
+        private val JsonObject.result get() = this["result"] as? JsonObject
+        private fun JsonObject.text(k: String) = (this[k] as? JsonPrimitive)?.contentOrNull
+        private fun JsonObject.number(k: String) = (this[k] as? JsonPrimitive)?.doubleOrNull?.roundToInt()
+
+        fun reading(r: JsonObject): Reading {
+            val rgb = listOf("r", "g", "b").map { r.number(it) ?: 0 }
+            // A color is mixed from the color lights plus some white.
+            val white = ((r.number("w") ?: 0) + (r.number("c") ?: 0)) * 2
+            val color = if (rgb.any { it > 0 }) rgb.joinToString("", "#") { "%02x".format((it + white).coerceIn(0, 255)) } else null
+            return Reading(r.text("state") == "true", r.number("dimming")?.coerceIn(1, 100), r.number("temp"), color)
+        }
+
+        fun params(on: Boolean?, brightness: Int?, kelvin: Int?, color: String?): JsonObject = buildJsonObject {
+            if (on == false) { put("state", false); return@buildJsonObject }
+            put("state", true)
+            brightness?.let { put("dimming", it) }
+            if (color != null) {
+                val v = listOf(1, 3, 5).map { color.substring(it, it + 2).toInt(16) }
+                val white = v.min()
+                listOf("r", "g", "b").forEachIndexed { i, k -> put(k, v[i] - white) }
+                put("w", white / 2); put("c", 0)
+            } else kelvin?.let { put("temp", it) }
+        }
+
+        /** The network's shared address and every single address on it, for the usual small home network. */
+        fun everywhereAtHome(): List<InetAddress> = runCatching {
+            val nets = NetworkInterface.getNetworkInterfaces().toList().filter { it.isUp && !it.isLoopback }.flatMap { it.interfaceAddresses }
+                .filter { val a = it.address; a is Inet4Address && a.isSiteLocalAddress && it.broadcast != null }
+            val single = nets.flatMap { n ->
+                val own = n.address.address
+                (1..254).map { InetAddress.getByAddress(byteArrayOf(own[0], own[1], own[2], it.toByte())) }.filter { it != n.address }
+            }
+            (nets.map { it.broadcast } + InetAddress.getByName("255.255.255.255") + single).distinct()
+        }.getOrDefault(emptyList())
+    }
+}
