@@ -1,8 +1,8 @@
 {
- "code": 15,
- "name": "0.15",
- "file": "v0.15/household-0.15.apk",
- "sha256": "d21b3944a4a6f14a523342fe3e4b11641455323c356198203f7cf713797e2607",
- "size": 11363959,
- "notes": "First update sent over Wi-Fi. Nothing else has changed."
+ "code": 16,
+ "name": "0.16",
+ "file": "v0.16/household-0.16.apk",
+ "sha256": "7d75e2d786776797441746b33ad4f090271b4289d0df545e4fa5075339b8e96f",
+ "size": 11372151,
+ "notes": "Finds Wiz devices on wider home networks. Adds a Change Wi-Fi button in House. A calm starting screen replaces the page not found flash."
 }
