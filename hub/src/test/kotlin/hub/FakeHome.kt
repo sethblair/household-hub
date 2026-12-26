@@ -19,14 +19,19 @@ class FakeWiz(val ip: String, val mac: String, val module: String = "ESP01_SHRGB
     @Volatile var pilot = start
     @Volatile var asked = 0
     @Volatile var silent = false
+    /** Ignores this many messages first, like a sleeping light. */
+    @Volatile var sleepy = 0
+    /** Questions this light never answers. */
+    @Volatile var deaf = setOf<String>()
     private val socket = DatagramSocket(TEST_PORT, InetAddress.getByName(ip))
     private val thread = Thread { runCatching { while (true) step() } }.apply { isDaemon = true; start() }
 
     private fun step() {
         val p = DatagramPacket(ByteArray(4096), 4096); socket.receive(p); asked++
-        if (silent) return
+        if (silent || sleepy-- > 0) return
         val q = Json.parseToJsonElement(String(p.data, 0, p.length)).jsonObject
         val method = q["method"]!!.jsonPrimitive.content
+        if (method in deaf) return
         val params = q["params"] as? JsonObject ?: JsonObject(emptyMap())
         fun error(code: Int) = buildJsonObject { putJsonObject("error") { put("code", code) } }
         val answer = when (method) {
@@ -101,7 +106,7 @@ class TestVault : Vault {
     override fun unlock(locked: ByteArray) = lock(locked)
 }
 
-fun testWiz(ips: List<String>) = Wiz(TEST_PORT, atHome = { it.isLoopbackAddress }, targets = { ips.map(InetAddress::getByName) })
+fun testWiz(ips: List<String>) = Wiz(TEST_PORT, atHome = { it.isLoopbackAddress }, targets = { ips.map(InetAddress::getByName) }, patienceMs = 1000)
 
 /** A hub with stand-in devices, for trying the House screen in a browser. Usage: [data folder] [web folder] [port] */
 fun main(args: Array<String>) {

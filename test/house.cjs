@@ -14,7 +14,10 @@ let out = ''; hub.stdout.on('data', d => out += d); hub.stderr.on('data', d => /
   assert.equal(await p.locator('.hs-t').count(), 0, 'no sample devices'); assert.equal(await p.locator('[data-hs="wifi"]').count(), 0, 'no Wi-Fi button off the tablet');
   await p.route('**/api/house/find/wiz', r => r.fulfill({ json: { new: 0, covered: '192.168.4.1 to 192.168.7.254' } })); await p.evaluate(() => { window.TabletScreen = { openWifi() { window.wifi = 1 } } });
   await p.click('text=Find Wiz devices'); await p.waitForSelector('.hs-e >> text=192.168.4.1 to 192.168.7.254'); await said('No Wiz devices found'); await new Promise(r => setTimeout(r, 1000)); await shot('miss');
-  await p.click('text=Change Wi-Fi'); assert.equal(await p.evaluate(() => window.wifi), 1); await p.unroute('**/api/house/find/wiz'); console.log('ok nothing found');
+  await p.click('text=Change Wi-Fi'); assert.equal(await p.evaluate(() => window.wifi), 1); await p.unroute('**/api/house/find/wiz');
+  await p.click('text=Enter an address'); await p.fill('#hs-at', '8.8.8.8'); await p.click('#hsaf button'); await until(async () => (await p.textContent('#hs-say')).includes('No Wiz device answered'), 'refused address');
+  await p.fill('#hs-at', '127.0.1.3'); await p.click('#hsaf button'); await until(async () => (await p.textContent('#hs-say')).includes('Added'), 'added by address'); await shot('address');
+  await p.evaluate(async () => { await hsApi('/device/' + houseSource.list()[0].id, 'DELETE'); closeSheet(); await houseSource.load() }); await p.waitForSelector('.hs-e'); console.log('ok nothing found');
 
   await p.click('text=Find Wiz devices'); await until(async () => (await p.locator('.hs-t').count()) === 5, 'five tiles', 20000); await said('Found 5 new devices'); await shot('found'); console.log('ok find');
   await p.click('.hs-t >> nth=0'); await until(async () => (await named('Wiz light 1')).on === 1, 'on'); await p.click('.hs-t >> nth=0'); await until(async () => (await named('Wiz light 1')).on === 0, 'off');

@@ -25,28 +25,39 @@ class Wiz(
     private val atHome: (InetAddress) -> Boolean = { it is Inet4Address && it.isSiteLocalAddress },
     private val targets: () -> List<InetAddress> = ::everywhereAtHome,
     private val now: () -> Long = System::currentTimeMillis,
+    /** How long to wait for one device. A search takes at least twice this. */
+    private val patienceMs: Long = 4000,
 ) {
     class Refused(val needsKey: Boolean, val badKey: Boolean) : Exception("the device refused the change")
 
     /** What one device can do. */
-    data class Traits(val kind: String, val can: List<String>, val warmest: Int, val coolest: Int, val dimmest: Int, val room: String?)
+    data class Traits(val kind: String, val can: List<String>, val warmest: Int, val coolest: Int, val dimmest: Int, val room: String?, val sure: Boolean = true)
     data class Reading(val on: Boolean, val brightness: Int?, val kelvin: Int?, val color: String?)
 
     /** Finds devices: address by hardware id. Asks the whole network, and each address too, as some routers drop broadcasts. */
     fun find(): Map<String, InetAddress> {
         val everyone = targets()
-        val waitMs = maxOf(3500, (everyone.size / AT_ONCE + 1) * PAUSE_MS * 2 + 1500)
+        // Real lights can miss the first tries, because they sleep between messages.
+        val waitMs = maxOf(patienceMs * 2, (everyone.size / AT_ONCE + 1) * PAUSE_MS * ROUNDS + patienceMs / 2)
         val hello = """{"method":"registration","params":{"phoneMac":"AAAAAAAAAAAA","register":false,"phoneIp":"1.2.3.4","id":"1"}}"""
         val seen = HashMap<String, InetAddress>()
-        exchange(everyone.associateWith { hello }, "registration", waitMs, everyone = true) { from, reply ->
+        // Both questions are answered with the hardware id. Some lights only answer one of them.
+        exchange(everyone.associateWith { listOf(HOW_ARE_YOU, hello) }, setOf("getPilot", "registration"), waitMs, everyone = true) { from, reply ->
             reply.result?.text("mac")?.lowercase()?.takeIf(MAC::matches)?.let { seen[it] = from }
         }
         return seen
     }
 
+    /** The hardware id of the Wiz device at an address that a person typed, or null. Only a plain home address is tried. */
+    fun at(typed: String): Pair<String, InetAddress>? {
+        val parts = typed.trim().split('.').map { it.toIntOrNull()?.takeIf { n -> n in 0..255 } ?: return null }
+        if (parts.size != 4) return null
+        val address = InetAddress.getByAddress(ByteArray(4) { parts[it].toByte() })
+        return ask(address, "getPilot", waitMs = patienceMs * 2)?.result?.text("mac")?.lowercase()?.takeIf(MAC::matches)?.let { it to address }
+    }
+
     fun traits(at: InetAddress): Traits? {
-        val config = ask(at, "getSystemConfig") ?: return null
-        val c = config.result ?: return null
+        val c = ask(at, "getSystemConfig")?.result ?: return guess(at)
         val module = c.text("moduleName").orEmpty().substringAfter('_').substringBefore('_')
         val range = listOf("getModelConfig" to "cctRange", "getUserConfig" to "extRange").firstNotNullOfOrNull { (ask, key) ->
             ((ask(at, ask)?.result?.get(key)) as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.doubleOrNull?.roundToInt() }?.takeIf { it.isNotEmpty() }
@@ -61,13 +72,20 @@ class Wiz(
         return Traits(if ("SOCKET" in module) "plug" else "light", can, range?.min() ?: 2700, range?.max() ?: 6500, 10, room)
     }
 
+    /** For a device that answers but does not say what it is: what its present state shows. Asked again at the next search. */
+    private fun guess(at: InetAddress): Traits? {
+        val r = ask(at, "getPilot")?.result ?: return null
+        val can = listOfNotNull("b".takeIf { "dimming" in r }, "k".takeIf { "temp" in r || "r" in r }, "c".takeIf { "r" in r })
+        return Traits(if (can.isEmpty()) "plug" else "light", can, 2700, 6500, 10, null, sure = false)
+    }
+
     /** Reads many devices at once. A device that is missing from the answer did not reply. [patient] are the ones worth waiting for. */
     fun read(all: Map<String, InetAddress>, patient: Set<String> = all.keys, waitMs: Long = 1300): Map<String, Reading> {
         val out = HashMap<String, Reading>()
         val need = patient.toMutableSet()
         // The silent ones still get a moment, so one that has power again is noticed.
         val grace = System.nanoTime() + if (patient.containsAll(all.keys)) 0 else GRACE_MS * 1_000_000
-        exchange(all.values.distinct().associateWith { """{"method":"getPilot","params":{}}""" }, "getPilot", waitMs, done = { need.isEmpty() && System.nanoTime() >= grace }) { from, reply ->
+        exchange(all.values.distinct().associateWith { listOf(HOW_ARE_YOU) }, setOf("getPilot"), waitMs, done = { need.isEmpty() && System.nanoTime() >= grace }) { from, reply ->
             val r = reply.result ?: return@exchange
             // The hardware id is checked, because an address can be handed to another device.
             val mac = r.text("mac")?.lowercase() ?: return@exchange
@@ -92,9 +110,9 @@ class Wiz(
         return true
     }
 
-    private fun ask(at: InetAddress, method: String, params: JsonObject = JsonObject(emptyMap()), key: ByteArray? = null): JsonObject? {
+    private fun ask(at: InetAddress, method: String, params: JsonObject = JsonObject(emptyMap()), key: ByteArray? = null, waitMs: Long = patienceMs): JsonObject? {
         var got: JsonObject? = null
-        exchange(mapOf(at to message(method, params, key)), method, 2200, done = { got != null }) { _, r -> got = r }
+        exchange(mapOf(at to listOf(message(method, params, key))), setOf(method), waitMs, done = { got != null }) { _, r -> got = r }
         return got
     }
 
@@ -106,7 +124,7 @@ class Wiz(
     }
 
     /** Sends each message, repeats it to those that stay silent, and passes on replies until the time is up or [done]. */
-    private fun exchange(messages: Map<InetAddress, String>, method: String, waitMs: Long, everyone: Boolean = false, done: () -> Boolean = { false }, got: (InetAddress, JsonObject) -> Unit) {
+    private fun exchange(messages: Map<InetAddress, List<String>>, methods: Set<String>, waitMs: Long, everyone: Boolean = false, done: () -> Boolean = { false }, got: (InetAddress, JsonObject) -> Unit) {
         if (messages.isEmpty() || !everyone && messages.keys.any { !atHome(it) }) return
         DatagramSocket().use { socket ->
             socket.broadcast = true
@@ -125,8 +143,10 @@ class Wiz(
                 if (queue.isNotEmpty() && passed() >= sendAt) {
                     repeat(minOf(AT_ONCE, queue.size)) {
                         val to = queue.removeFirst()
-                        val bytes = messages.getValue(to).toByteArray()
-                        runCatching { socket.send(DatagramPacket(bytes, bytes.size, InetSocketAddress(to, port))) }
+                        for (text in messages.getValue(to)) {
+                            val bytes = text.toByteArray()
+                            runCatching { socket.send(DatagramPacket(bytes, bytes.size, InetSocketAddress(to, port))) }
+                        }
                     }
                     sendAt = passed() + PAUSE_MS
                 }
@@ -138,7 +158,7 @@ class Wiz(
                 try { socket.receive(packet) } catch (_: SocketTimeoutException) { continue }
                 if (packet.port != port || !atHome(packet.address) || !everyone && packet.address !in messages) continue
                 val reply = runCatching { Json.parseToJsonElement(String(packet.data, 0, packet.length)) as JsonObject }.getOrNull() ?: continue
-                if (reply.text("method") != method) continue
+                if (reply.text("method") !in methods) continue
                 answered += packet.address
                 got(packet.address, reply)
             }
@@ -146,6 +166,7 @@ class Wiz(
     }
 
     companion object {
+        private const val HOW_ARE_YOU = """{"method":"getPilot","params":{}}"""
         private const val ROUNDS = 3
         private const val AT_ONCE = 64
         private const val PAUSE_MS = 250L

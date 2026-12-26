@@ -18,7 +18,7 @@ import java.util.Base64
 @Serializable
 data class Gadget(
     val id: String, val src: String, val at: String, val name: String, val room: String, val kind: String, val can: List<String>,
-    val warmest: Int = 2700, val coolest: Int = 6500, val dimmest: Int = 1, val fav: Boolean = false,
+    val warmest: Int = 2700, val coolest: Int = 6500, val dimmest: Int = 1, val fav: Boolean = false, val sure: Boolean = true,
 )
 
 /** What a person asked for. Null means leave it as it is. */
@@ -121,17 +121,19 @@ class House(private val store: Store, private val vault: Vault?, private val wiz
         if (now.isNotEmpty()) change { l -> l.map { g -> now[g.id]?.let { g.copy(at = it) } ?: g } }
     }
 
-    /** Looks for Wiz devices on the home Wi-Fi. Returns how many are new. */
-    fun findWiz(): Int = synchronized(reading) {
-        val found = wiz.find()
+    /** Looks for Wiz devices on the home Wi-Fi, or only at the address [typed]. Returns how many are new. */
+    fun findWiz(typed: String? = null): Int = synchronized(reading) {
+        val found = if (typed == null) wiz.find() else mapOf(wiz.at(typed) ?: throw Problem("No Wiz device answered at that address."))
         moved(found)
-        val known = all().map { it.id }.toSet()
-        val fresh = found.filterKeys { "wiz-$it" !in known }.toList().sortedBy { it.first }.mapNotNull { (mac, at) -> wiz.traits(at)?.let { Triple(mac, at, it) } }
+        val known = all().associateBy { it.id }
+        val asked = found.filterKeys { known["wiz-$it"]?.sure != true }.toList().sortedBy { it.first }.mapNotNull { (mac, at) -> wiz.traits(at)?.let { Triple(mac, at, it) } }
+        val (again, fresh) = asked.partition { "wiz-${it.first}" in known }
+        for ((mac, _, t) in again) if (t.sure) change { l -> l.map { if (it.id == "wiz-$mac") it.copy(kind = t.kind, can = t.can, warmest = t.warmest, coolest = t.coolest, dimmest = t.dimmest, sure = true) else it } }
         // The lights know which Wiz room they are in, but not its name.
         val rooms = (all().filter { it.src == WIZ }.map { it.room } + "").toMutableSet()
         val byRoom = fresh.map { it.third.room }.distinct().associateWith { r -> if (r == null) NEW else generateSequence(1) { it + 1 }.map { "Wiz room $it" }.first(rooms::add) }
         var n = all().count { it.src == WIZ }
-        change { l -> l + fresh.map { (mac, at, t) -> n++; Gadget("wiz-$mac", WIZ, at.hostAddress!!, if (t.kind == "plug") "Wiz plug $n" else "Wiz light $n", byRoom.getValue(t.room), t.kind, t.can, t.warmest, t.coolest, t.dimmest) } }
+        change { l -> l + fresh.map { (mac, at, t) -> n++; Gadget("wiz-$mac", WIZ, at.hostAddress!!, if (t.kind == "plug") "Wiz plug $n" else "Wiz light $n", byRoom.getValue(t.room), t.kind, t.can, t.warmest, t.coolest, t.dimmest, sure = t.sure) } }
         wizAt = 0
         fresh.size
     }
@@ -245,7 +247,7 @@ fun Route.house(house: House?) {
 
     route("/api/house") {
         get { call.answer { house!!.status() } }
-        post("/find/{maker}") { call.answer { val new = if (call.maker() == House.WIZ) house!!.findWiz() else house!!.loadGovee(); buildJsonObject { put("new", new); if (call.maker() == House.WIZ) put("covered", Wiz.covered()) } } }
+        post("/find/{maker}") { call.answer { b -> val new = if (call.maker() == House.WIZ) house!!.findWiz(b.prim("at")?.contentOrNull) else house!!.loadGovee(); buildJsonObject { put("new", new); if (call.maker() == House.WIZ) put("covered", Wiz.covered()) } } }
         put("/key/{maker}") { call.answer { b -> house!!.setKey(call.maker(), b.prim("key")?.contentOrNull.orEmpty()); done } }
         delete("/key/{maker}") { call.answer { house!!.dropKey(call.maker()); done } }
         post("/device/{id}") {

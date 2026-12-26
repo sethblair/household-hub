@@ -43,7 +43,13 @@ body{background:var(--ground);grid-template-rows:minmax(0,1fr)}
 .nowl{right:6px;border-radius:2px}
 .cal header{padding:18px 20px 10px 24px}
 .mo{padding:0 10px 10px}.mo>span{border-bottom:1px solid var(--line)}.mo button{border-width:0 0 1px;border-radius:0}.mo .out{background:none}
-.mo button>b{border-radius:9px;padding:0 7px}.mo i{border-radius:6px}
+.mo button b{border-radius:9px;padding:0 7px}
+.mh{display:flex;align-items:center;gap:6px;height:25px;flex:none}.mh small{font-size:13px;font-weight:500;color:var(--dim)}.mo [hidden]{display:none}
+/* app.js (moFit) decides how many events show and how many lines each title gets */
+.mo i{border-radius:6px;line-height:17px;font-weight:600;padding:0 7px;white-space:normal;text-overflow:clip;overflow-wrap:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1}.mo i.one{display:block;white-space:nowrap}
+.mo i.fade{color:transparent;background:linear-gradient(90deg,var(--pi) calc(100% - 26px),transparent calc(100% - 5px)) text,var(--p);background-color:var(--p)}
+.mo.tight button{padding:4px 3px}.mo.tight i{padding:0 5px}.mo.tight .mh{gap:3px}.mo.tight .mh small{font-size:12px}.mo.tight .mn{right:3px;top:6px}.mo.tight .mn svg{width:16px;height:16px}
+.dayl button{display:flex;align-items:center;gap:14px;width:100%;min-height:60px;text-align:left;border-bottom:1px solid var(--line)}.dayl i{width:8px;align-self:stretch;margin:9px 0;border-radius:4px;background:var(--p);flex:none}.dayl small{display:block;color:var(--dim);font-size:15px}
 #view:has(>.dt){display:grid;grid-template-columns:minmax(0,1fr) 372px;gap:var(--g);overflow:hidden}
 #view:has(>.dt)>.cal{background:var(--bg);border-radius:var(--pr);overflow:hidden;min-height:0}#view>.dt>.bi{inset:0}
 
@@ -147,4 +153,5 @@ body{grid-template-rows:minmax(0,1fr) auto}#view{margin:var(--g) var(--g) 0}#vie
 @media(prefers-reduced-motion:reduce){.calup.busy .i{animation:none}}
 /* holidays: quieter than the household's own all-day events */
 .dh .hol{flex:0 0 calc(100% - 4px);min-width:0;padding:4px 8px;border-radius:9px;background:var(--soft);color:var(--ink);font-size:14px;font-weight:500;line-height:1.2;white-space:normal;text-wrap:balance}
-.mo .hol{background:var(--soft);color:var(--ink);font-weight:500}.mo .out .hol{color:var(--dim)}
+.mo .hol{--p:var(--soft);--pi:var(--ink);background:var(--soft);color:var(--ink);font-weight:500}.mo .out .hol{color:var(--dim)}
+@media(max-width:700px){.mo i,.mo i.one{line-height:6px;height:6px}.mo i:nth-of-type(n+4){display:none}.mh{height:20px}}

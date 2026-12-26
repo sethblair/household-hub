@@ -15,7 +15,7 @@ calendar(el,b){const t=new Date(),mo=moonInfo(t),N=H.view==='7'?7:+H.view||1,vis
 el.innerHTML=`<header class="hcal"><h1>${fmt(t,{weekday:'long',month:'long',day:'numeric'})}</h1><button class="mnow" data-act="moon" aria-label="Moon tonight: ${mo.n}">${moonSvg(mo.p,30)}<span>${mo.n}</span></button><button class="ib" data-act="arrange" aria-label="Arrange home">${ic('more')}</button>
 <form class="cap" id="cap"><input id="capi" aria-label="Add something" placeholder="Try “Haircut tomorrow at 3pm”" autocomplete="off"><button class="ib" aria-label="Add">${ic('plus')}</button></form>
 <div class="seg">${[['1','Day'],['3','3 days'],['7','Week'],['m','Month']].map(([k,l])=>`<button class="btn ${H.view===k?'on':''}" data-act="hview" data-id="${k}">${l}</button>`).join('')}</div></header>`;
-if(H.view==='m'){el.insertAdjacentHTML('beforeend',briefRow()+monthGrid(new Date(t.getFullYear(),t.getMonth(),1),vis));return}
+if(H.view==='m'){el.insertAdjacentHTML('beforeend',briefRow()+monthGrid(new Date(t.getFullYear(),t.getMonth(),1),vis));moWatch.observe($('.mo',el));return}
 el.insertAdjacentHTML('beforeend',briefRow()+weekGrid(H.view==='7'?day(-(t.getDay()-WS+7)%7):day(),N,vis));
 const wk=$('.wk',el);if(H.top==null)H.held=0;wk.scrollTop=H.top??hNowTop();for(const n of['pointerdown','wheel','keydown'])wk.addEventListener(n,()=>{H.held=Date.now()},{passive:true});wk.onscroll=()=>{if(wk.isConnected&&H.held)H.top=wk.scrollTop};evFit(wk);dragEvents(wk)},
 weather(el){wxHome?.destroy();wxHome=WeatherHome.mount(el,{...wlBlock(),onOpen:()=>H.edit||go('weather')})},

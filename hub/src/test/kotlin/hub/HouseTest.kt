@@ -87,6 +87,20 @@ class HouseTest {
         assertEquals(setOf(near.mac, far.mac), w.find().keys)
     }
 
+    @Test fun `lights that are slow, or answer only one question, are found`() {
+        val slow = light(91).also { it.sleepy = 4 }; val mute = light(92).also { it.deaf = setOf("registration", "getSystemConfig") }; val old = light(93).also { it.deaf = setOf("getPilot") }
+        val h = house(slow, mute, old); assertEquals(3, h.findWiz())
+        assertEquals(listOf("b,k,c", "b,k", "b,k,c"), h.look().map { it["can"]!!.jsonArray.joinToString(",") { c -> c.jsonPrimitive.content } })
+        mute.deaf = emptySet(); h.edit(h.look()[1].s("id"), "Lamp", null, null); assertEquals(0, h.findWiz())
+        assertEquals(3, h.look()[1]["can"]!!.jsonArray.size, "known better after the next search"); assertEquals("Lamp", h.look()[1].s("name"))
+    }
+
+    @Test fun `a typed address`() {
+        val l = light(95); val h = house()
+        assertEquals(1, h.findWiz(" ${l.ip} ")); assertEquals(0, h.findWiz(l.ip)); assertEquals(1, h.look().size)
+        for (bad in listOf("", "light.example.com", "8.8.8.8", "192.168.4", "1.2.3.999")) assertFailsWith<House.Problem>(bad) { h.findWiz(bad) }
+    }
+
     @Test fun `only home addresses are ever contacted`() {
         val l = light(61)
         val w = Wiz(TEST_PORT)
