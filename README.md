@@ -3,7 +3,7 @@
 A shared home screen for calendar, reminders, weather, notes, photos and a whiteboard. One device runs the hub,
 and the wall tablet and any paired browser show the same data.
 
-Status: early. The calendar and the Mac app are built but not yet proven with real Apple data. Wiz and Govee control is built and tested only with stand-in devices.
+Status: early. The calendar and the Mac app are built but not yet proven with real Apple data. Wiz and Govee control works with real devices. Smart Life control is tested only with stand-in devices.
 
 - `hub/` The server: storage, device pairing, sync and locked backups. Plain JVM code that also runs inside the Android app.
 - `android/` The tablet app: a full-screen view plus the hub running in the background.
@@ -53,7 +53,7 @@ Apple offers no web service for these, so a Mac signed in to the household's App
 
 - The hub answers only its own device and devices on the household's Tailscale network, which encrypts the traffic. Other devices on the Wi-Fi are refused.
 - Every screen is paired with a one-time code and gets its own key. Only a hash of the key is stored. Removing a screen locks it out.
-- Wiz and Govee device addresses and keys stay on the hub. Keys are locked, never shown again and never in backups.
+- Wiz, Govee and Smart Life device addresses and keys stay on the hub. Keys are locked, never shown again and never in backups. The Tuya access details are used once and not kept. The Smart Life messages follow what the TinyTuya project (MIT) documented.
 - Backups are encrypted with AES-256-GCM using a password you choose. They leave out paired screens and provider keys.
 - On Android the data sits in the app's private storage, and Android's cloud backup is turned off for it.
 

@@ -1,0 +1,270 @@
+package hub
+
+import kotlinx.serialization.json.*
+import java.io.DataInputStream
+import java.io.IOException
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.Inet4Address
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.Socket
+import java.net.SocketTimeoutException
+import java.nio.ByteBuffer
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.Base64
+import java.util.zip.CRC32
+import javax.crypto.Cipher
+import javax.crypto.Mac
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.SecretKeySpec
+
+/**
+ * Smart Life (Tuya) devices take encrypted messages on the home Wi-Fi, each with a key of its own.
+ * The message formats follow TinyTuya (MIT), https://github.com/jasonacox/tinytuya.
+ */
+class TuyaLan(
+    private val port: Int = 6668,
+    /** Where devices announce themselves: plain, locked, and in answer to an app. */
+    private val ears: List<Int> = listOf(6666, 6667, 7000),
+    private val atHome: (InetAddress) -> Boolean = { it is Inet4Address && it.isSiteLocalAddress },
+    private val everyone: () -> List<InetAddress> = Wiz::everywhereAtHome,
+    /** Android drops messages sent to everyone unless it is asked not to. Closed again when the search ends. */
+    private val listening: () -> AutoCloseable = { AutoCloseable { } },
+    private val patienceMs: Int = 3000,
+) {
+    data class Place(val at: InetAddress, val version: String)
+    /** The device answered, but not to this key or not to this change. */
+    class Refused(message: String) : IOException(message)
+
+    /** Listens for devices announcing themselves, which most do every few seconds. Ends early once all of [wanted] are heard. */
+    fun find(wanted: Set<String>, waitMs: Long = 15_000): Map<String, Place> = listening().use {
+        val heard = java.util.concurrent.ConcurrentHashMap<String, Place>()
+        val end = System.nanoTime() + waitMs * 1_000_000
+        fun open() = System.nanoTime() < end && !heard.keys.containsAll(wanted)
+        val sockets = ears.mapNotNull { p -> runCatching { DatagramSocket(null).apply { reuseAddress = true; broadcast = true; soTimeout = 250; bind(InetSocketAddress(p)) } }.getOrNull() }
+        try {
+            val threads = sockets.map { s ->
+                Thread {
+                    val buffer = ByteArray(4096)
+                    while (open()) try {
+                        val packet = DatagramPacket(buffer, buffer.size)
+                        s.receive(packet)
+                        if (!atHome(packet.address)) continue
+                        val said = announcement(packet.data.copyOf(packet.length)) ?: continue
+                        val id = said.text("gwId") ?: said.text("devId") ?: continue
+                        // The address it really came from, not the one it claims.
+                        if (id in wanted) heard[id] = Place(packet.address, said.text("version")?.takeIf { it in VERSIONS } ?: "3.3")
+                    } catch (_: SocketTimeoutException) { } catch (_: IOException) { break }
+                }.apply { isDaemon = true; start() }
+            }
+            // The newest ones only speak when asked. Their answer goes to the last of the ports.
+            val asking = sockets.lastOrNull()
+            if (asking != null) for (round in 1..2) {
+                for (group in everyone().chunked(64)) {
+                    if (!open()) break
+                    for (to in group) runCatching { hello.let { b -> asking.send(DatagramPacket(b, b.size, InetSocketAddress(to, ears.last()))) } }
+                    Thread.sleep(minOf(250L, waitMs / 10))
+                }
+            }
+            threads.forEach { it.join(waitMs + 1000) }
+        } finally { sockets.forEach { it.close() } }
+        heard
+    }
+
+    /** Tries an address that a person typed. Returns the version that the device speaks with this key, or null. */
+    fun at(typed: String, id: String, key: ByteArray, points: Collection<Int>): Place? {
+        val parts = typed.trim().split('.').map { it.toIntOrNull()?.takeIf { n -> n in 0..255 } ?: return null }
+        if (parts.size != 4) return null
+        val at = InetAddress.getByAddress(ByteArray(4) { parts[it].toByte() })
+        if (!atHome(at)) return null
+        return listOf("3.3", "3.4", "3.5", "3.1").firstOrNull { v -> runCatching { read(Place(at, v), id, key, points) }.isSuccess }?.let { Place(at, it) }
+    }
+
+    /** The device's present values by number. */
+    fun read(place: Place, id: String, key: ByteArray, points: Collection<Int>): Map<Int, JsonPrimitive> = Link(place, key).use { l ->
+        val t = System.currentTimeMillis() / 1000
+        val who = buildJsonObject { put("gwId", id); put("devId", id); put("uid", id); put("t", t.toString()) }
+        fun list() = l.send(CONTROL_NEW, buildJsonObject { put("devId", id); put("uid", id); put("t", t.toString()); putJsonObject("dps") { points.forEach { put(it.toString(), JsonNull) } } })
+        when { l.modern -> l.send(QUERY_NEW, JsonObject(emptyMap())); place.version == "3.2" -> list(); else -> l.send(QUERY, who) }
+        var listed = false
+        var found: Map<Int, JsonPrimitive>? = null
+        while (found == null) {
+            val frame = l.receive()
+            // Some older ones only answer when each value is named.
+            if (!listed && !l.modern && "data unvalid" in frame.text) { listed = true; list(); continue }
+            val said = frame.json ?: if (frame.text.isEmpty() || frame.command == HEARTBEAT) continue else throw Refused("the device gave an unreadable answer")
+            val dps = said["dps"] ?: (said["data"] as? JsonObject)?.get("dps") ?: continue
+            found = (dps as JsonObject).mapNotNull { (k, v) -> k.toIntOrNull()?.let { n -> (v as? JsonPrimitive)?.let { n to it } } }.toMap()
+        }
+        found
+    }
+
+    fun set(place: Place, id: String, key: ByteArray, values: Map<Int, JsonPrimitive>): Unit = Link(place, key).use { l ->
+        val dps = JsonObject(values.mapKeys { it.key.toString() })
+        val t = System.currentTimeMillis() / 1000
+        if (l.modern) l.send(CONTROL_NEW, buildJsonObject { put("protocol", 5); put("t", t); putJsonObject("data") { put("dps", dps) } })
+        else l.send(CONTROL, buildJsonObject { put("devId", id); put("uid", id); put("t", t.toString()); put("dps", dps) })
+        while (true) {
+            val frame = l.receive()
+            if (frame.command == HEARTBEAT) continue
+            if (frame.code != 0 || "data unvalid" in frame.text) throw Refused("the device refused the change")
+            if (frame.command == CONTROL || frame.command == CONTROL_NEW || frame.command == STATUS) return@use
+        }
+    }
+
+    private class Frame(val command: Int, val code: Int, val text: String) {
+        val json by lazy { runCatching { Json.parseToJsonElement(text) as JsonObject }.getOrNull() }
+    }
+
+    /** One short conversation with a device. Most accept only one at a time, so it is never kept open. */
+    private inner class Link(private val place: Place, private val key: ByteArray) : AutoCloseable {
+        val modern = place.version == "3.4" || place.version == "3.5"
+        private val newest = place.version == "3.5"
+        private val head = place.version.toByteArray() + ByteArray(12)
+        private val socket = Socket()
+        private val input: DataInputStream
+        private val end = System.nanoTime() + patienceMs * 2_000_000L
+        private var session = key
+        private var count = 1
+
+        init {
+            if (!atHome(place.at) || key.size != 16) throw IOException("not a home device")
+            try {
+                socket.tcpNoDelay = true
+                socket.connect(InetSocketAddress(place.at, port), patienceMs)
+                socket.soTimeout = patienceMs
+                input = DataInputStream(socket.getInputStream().buffered())
+                if (modern) agree()
+            } catch (e: Exception) { socket.close(); throw e }
+        }
+
+        /** Newer devices use a fresh key for each conversation, made from a number from each side. */
+        private fun agree() {
+            val mine = ByteArray(16).also(SecureRandom()::nextBytes)
+            write(3, mine)
+            val (command, raw) = readRaw()
+            val body = if (newest) (if (raw.size >= 52) raw.copyOfRange(4, raw.size) else raw) else ecb(false, key, codeless(raw).second)
+            if (command != 4 || body.size < 48 || !MessageDigest.isEqual(hmac(key, mine), body.copyOfRange(16, 48))) throw Refused("the device did not accept its key")
+            val theirs = body.copyOf(16)
+            write(5, hmac(key, theirs))
+            val both = ByteArray(16) { (mine[it].toInt() xor theirs[it].toInt()).toByte() }
+            session = if (newest) gcm(true, key, mine.copyOf(12), both, null).copyOf(16) else ecb(true, key, both, pad = false)
+        }
+
+        fun send(command: Int, body: JsonObject) {
+            val plain = body.toString().toByteArray()
+            val headed = command == CONTROL || command == CONTROL_NEW
+            write(command, when {
+                modern -> if (headed) head + plain else plain
+                place.version == "3.1" -> if (command != CONTROL) plain else Base64.getEncoder().encode(ecb(true, key, plain)).let { data ->
+                    val sum = MessageDigest.getInstance("MD5").digest("data=".toByteArray() + data + "||lpv=3.1||".toByteArray() + key).joinToString("") { "%02x".format(it) }
+                    "3.1".toByteArray() + sum.substring(8, 24).toByteArray() + data
+                }
+                else -> ecb(true, key, plain).let { if (headed) head + it else it }
+            })
+        }
+
+        private fun write(command: Int, body: ByteArray) {
+            val out = when {
+                newest -> pack6699(count, command, body, session)
+                modern -> pack55aa(count, command, ecb(true, session, body), session)
+                else -> pack55aa(count, command, body, null)
+            }
+            count++
+            socket.getOutputStream().apply { write(out); flush() }
+        }
+
+        private fun readRaw(): Pair<Int, ByteArray> {
+            if (System.nanoTime() > end) throw SocketTimeoutException("no useful answer")
+            val prefix = input.readInt()
+            if (prefix == 0x6699) {
+                val rest = ByteArray(14).also(input::readFully)
+                val b = ByteBuffer.wrap(rest); b.short; b.int
+                val command = b.int; val size = b.int
+                if (size !in 28..MAX) throw IOException("odd length")
+                val body = ByteArray(size + 4).also(input::readFully)
+                return command to gcm(false, session, body.copyOf(12), body.copyOfRange(12, size), rest)
+            }
+            if (prefix != 0x55aa) throw IOException("not a Tuya device")
+            val number = input.readInt(); val command = input.readInt(); val size = input.readInt()
+            val tail = if (modern) 36 else 8
+            if (size !in tail..MAX) throw IOException("odd length")
+            val body = ByteArray(size).also(input::readFully)
+            val inside = body.copyOf(size - tail)
+            if (modern) {
+                val signed = ByteBuffer.allocate(16 + inside.size).putInt(prefix).putInt(number).putInt(command).putInt(size).put(inside).array()
+                if (!MessageDigest.isEqual(hmac(session, signed), body.copyOfRange(size - 36, size - 4))) throw Refused("the device did not accept its key")
+            }
+            return command to inside
+        }
+
+        fun receive(): Frame {
+            val (command, raw) = readRaw()
+            var (code, body) = if (newest) (if (raw.size >= 4 && raw[0].toInt() == 0 && raw[1].toInt() == 0 && raw[2].toInt() == 0) codeless(raw) else 0 to raw) else codeless(raw)
+            if (body.isEmpty()) return Frame(command, code, "")
+            if (place.version == "3.4") body = ecb(false, session, body)
+            val named = body.size >= 3 && body.copyOf(3).contentEquals(place.version.toByteArray())
+            body = when {
+                place.version == "3.1" -> if (named) ecb(false, key, Base64.getDecoder().decode(body.copyOfRange(19, body.size))) else body
+                modern -> if (named) body.copyOfRange(15, body.size) else body
+                else -> (if (named) body.copyOfRange(15, body.size) else body).let { b -> if (b.size % 16 == 0) ecb(false, key, b) else b }
+            }
+            return Frame(command, code, String(body).trimEnd('\u0000'))
+        }
+
+        override fun close() = socket.close()
+    }
+
+    companion object {
+        val VERSIONS = setOf("3.1", "3.2", "3.3", "3.4", "3.5")
+        private const val CONTROL = 7
+        private const val STATUS = 8
+        private const val HEARTBEAT = 9
+        private const val QUERY = 10
+        private const val CONTROL_NEW = 13
+        private const val QUERY_NEW = 16
+        private const val ASK_EVERYONE = 37
+        private const val MAX = 8192
+        /** The same for every device. It only covers announcements, which hold no secrets. */
+        private val shared = MessageDigest.getInstance("MD5").digest("yGAdlopoPVldABfn".toByteArray())
+        private val hello get() = pack6699(0, ASK_EVERYONE, """{"from":"app","ip":"0.0.0.0"}""".toByteArray(), shared)
+        private fun JsonObject.text(k: String) = (this[k] as? JsonPrimitive)?.contentOrNull
+
+        private fun ecb(lock: Boolean, key: ByteArray, data: ByteArray, pad: Boolean = true): ByteArray = try {
+            Cipher.getInstance(if (pad) "AES/ECB/PKCS5Padding" else "AES/ECB/NoPadding").apply { init(if (lock) Cipher.ENCRYPT_MODE else Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES")) }.doFinal(data)
+        } catch (e: java.security.GeneralSecurityException) { throw Refused("the device did not accept its key") }
+
+        private fun gcm(lock: Boolean, key: ByteArray, iv: ByteArray, data: ByteArray, about: ByteArray?): ByteArray = try {
+            Cipher.getInstance("AES/GCM/NoPadding").apply { init(if (lock) Cipher.ENCRYPT_MODE else Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, iv)); about?.let(::updateAAD) }.doFinal(data)
+        } catch (e: java.security.GeneralSecurityException) { throw Refused("the device did not accept its key") }
+
+        private fun hmac(key: ByteArray, data: ByteArray) = Mac.getInstance("HmacSHA256").apply { init(SecretKeySpec(key, "HmacSHA256")) }.doFinal(data)
+
+        /** Answers may start with a result number, 0 when all went well. */
+        private fun codeless(b: ByteArray): Pair<Int, ByteArray> = if (b.size >= 4 && b[0].toInt() == 0 && b[1].toInt() == 0 && b[2].toInt() == 0) (b[3].toInt() and 255) to b.copyOfRange(4, b.size) else 0 to b
+
+        fun pack55aa(count: Int, command: Int, body: ByteArray, key: ByteArray?): ByteArray {
+            val start = ByteBuffer.allocate(16 + body.size).putInt(0x55aa).putInt(count).putInt(command).putInt(body.size + if (key == null) 8 else 36).put(body).array()
+            val seal = if (key == null) ByteBuffer.allocate(4).putInt(CRC32().apply { update(start) }.value.toInt()).array() else hmac(key, start)
+            return start + seal + byteArrayOf(0, 0, 0xaa.toByte(), 0x55)
+        }
+
+        fun pack6699(count: Int, command: Int, body: ByteArray, key: ByteArray, iv: ByteArray = ByteArray(12).also(SecureRandom()::nextBytes)): ByteArray {
+            val about = ByteBuffer.allocate(14).putShort(0).putInt(count).putInt(command).putInt(body.size + 28).array()
+            return byteArrayOf(0, 0, 0x66, 0x99.toByte()) + about + iv + gcm(true, key, iv, body, about) + byteArrayOf(0, 0, 0x99.toByte(), 0x66)
+        }
+
+        /** What a device says about itself to everyone, or null when it is something else. */
+        fun announcement(b: ByteArray): JsonObject? = runCatching {
+            val body = when {
+                b.size < 24 -> return null
+                ByteBuffer.wrap(b).int == 0x6699 -> gcm(false, shared, b.copyOfRange(18, 30), b.copyOfRange(30, b.size - 4), b.copyOfRange(4, 18)).let { codeless(it).second }
+                ByteBuffer.wrap(b).int == 0x55aa -> codeless(b.copyOfRange(16, b.size - 8)).second.let { if (it.firstOrNull() == '{'.code.toByte()) it else ecb(false, shared, it) }
+                else -> ecb(false, shared, b)
+            }
+            Json.parseToJsonElement(String(body).trimEnd('\u0000')) as JsonObject
+        }.getOrNull()
+    }
+}

@@ -13,6 +13,7 @@ import hub.CalDav
 import hub.House
 import hub.Hub
 import hub.Store
+import hub.TuyaLan
 import io.ktor.server.cio.CIO
 import io.ktor.server.engine.EmbeddedServer
 import io.ktor.server.engine.embeddedServer
@@ -22,6 +23,7 @@ import java.io.FileNotFoundException
 /** Keeps the hub running while the tablet shows something else, and restarts it after a reboot. */
 class HubService : Service() {
     private var server: EmbeddedServer<*, *>? = null
+    private var wayBack: WayBack? = null
 
     override fun onBind(intent: Intent?) = null
 
@@ -36,12 +38,15 @@ class HubService : Service() {
         // The app keeps failing to open. The rescue screen takes over until a newer version arrives.
         if (Health.stuck(this)) return stopSelf()
         Updates.schedule(this)
+        // A tablet that does not allow this must still open the app.
+        wayBack = runCatching { WayBack(applicationContext) }.getOrNull()
         server = embeddedServer(CIO, port = PORT, host = "0.0.0.0") { hub(this@HubService).install(this) }.start()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int) = START_STICKY
 
     override fun onDestroy() {
+        wayBack?.close()
         server?.stop(200, 1000)
         super.onDestroy()
     }
@@ -54,7 +59,12 @@ class HubService : Service() {
         @Synchronized fun hub(c: Context): Hub = shared ?: c.applicationContext.let { app ->
             File(app.filesDir, "hub").let { dir -> val store = Store(dir); Hub(store, { path ->
                 try { app.assets.open("web/$path").use { it.readBytes() } } catch (_: FileNotFoundException) { null }
-            }, port = CalDav(store, KeystoreVault()), photosDir = dir, house = House(store, KeystoreVault()), update = Updates(app)) }.also { shared = it; it.calendar?.start() }
+            }, port = CalDav(store, KeystoreVault()), photosDir = dir, house = House(store, KeystoreVault(), tuya = TuyaLan(listening = { listen(app) })), update = Updates(app)) }.also { shared = it; it.calendar?.start() }
+        }
+
+        /** Android drops messages sent to everyone unless an app asks for them. */
+        private fun listen(c: Context): AutoCloseable = c.getSystemService(android.net.wifi.WifiManager::class.java).createMulticastLock("smart-life").run {
+            setReferenceCounted(false); acquire(); AutoCloseable { release() }
         }
 
         fun start(c: Context) { c.startForegroundService(Intent(c, HubService::class.java)) }

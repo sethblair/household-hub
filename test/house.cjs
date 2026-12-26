@@ -38,11 +38,16 @@ let out = ''; hub.stdout.on('data', d => out += d); hub.stderr.on('data', d => /
   await p.fill('#hs-key', 'test-key-1234567890'); await shot('key'); await p.click('#sheet >> text=Connect'); await said('2 Govee devices connected'); await shot('links'); await p.evaluate(() => closeSheet()); await p.waitForSelector('.hs-t >> text=Lyra lamp');
   assert.ok(!(await p.content()).includes('test-key')); assert.ok(!JSON.stringify(await p.evaluate(() => ({ ...localStorage, s: JSON.stringify(S) }))).includes('test-key')); console.log('ok govee key');
 
+  await p.evaluate(() => hsLinks()); await p.click('[data-hs="key"][data-id="smartlife"]'); await p.fill('#hs-id', 'testaccessid12345678'); await p.fill('#hs-sec', '0123456789abcdef0123456789abcdef'); await p.click('#hstf button'); await until(async () => (await p.textContent('#toast')).includes('3 Smart Life devices added'), 'smart life', 40000);
+  await until(async () => (await p.textContent('#sheet')).includes('2 not found') || (await p.textContent('#sheet')).includes('1 not found'), 'says what is missing'); await p.locator('#sheet').evaluate(e => e.scrollTop = 1e4); await shot('smart'); await p.evaluate(() => closeSheet());
+  await p.evaluate(() => hsSheet(houseSource.list().find(d => d.name === 'Power strip 1').id)); await p.click('text=Enter its address'); await p.fill('#hs-at', '127.0.4.2'); await p.click('#hsaf button'); await said('Found it'); await p.evaluate(() => closeSheet());
+  await until(async () => (await named('Power strip 1')).on === 1, 'strip read', 15000); await p.evaluate(() => HS_ACT.toggle(houseSource.list().find(d => d.name === 'Desk lamp').id)); await until(async () => (await named('Desk lamp')).on === 1, 'lamp on'); console.log('ok smart life');
+
   hub.stdin.write('silent 2\n'); await until(async () => (await named('Wiz light 2')).off === 1, 'gone', 30000); await until(async () => (await devices()).find(d => d.name === 'Wiz light 2').off, 'shown gone'); await shot('gone');
   hub.stdin.write('talk 2\n'); await until(async () => (await named('Wiz light 2')).off === 0, 'back', 15000); console.log('ok lost and found');
   await p.click('[data-hs="alloff"]'); await until(async () => (await hubSays()).filter(d => d.kind === 'light').every(d => !d.on), 'all off'); assert.equal((await named('Coffee plug')).on, 1, 'plugs stay on'); await p.click('#toast button'); await until(async () => (await named('Wiz light 5')).on === 1, 'undo'); console.log('ok all off and undo');
 
   
   for (const [w, h, n] of [[720, 1280, 'tall'], [390, 800, 'phone']]) { await p.setViewportSize({ width: w, height: h }); await p.evaluate(() => go('house')); await new Promise(r => setTimeout(r, 700)); await shot(n); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth && view.scrollWidth <= view.clientWidth), n + ' fits') }
-  await p.reload(); await until(() => p.evaluate(() => houseSource.list().length === 7), 'devices after a reload'); assert.deepEqual(errs, []); await b.close(); console.log('ALL OK');
+  await p.reload(); await until(() => p.evaluate(() => houseSource.list().length === 10), 'devices after a reload'); assert.deepEqual(errs, []); await b.close(); console.log('ALL OK');
 })().catch(e => { console.error(e, out.slice(-300)); process.exitCode = 1 }).finally(() => { hub.stdin.end(); hub.kill(); setTimeout(() => process.exit(), 300) });

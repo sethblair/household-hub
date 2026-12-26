@@ -20,7 +20,8 @@ button:disabled{opacity:.5}.q{background:none;color:inherit;box-shadow:inset 0 0
 <label id="ol"><input type="checkbox" id="o">Install new versions overnight</label>
 <h2>Send a version</h2><p>Choose an app file on this computer. It is installed only if it is newer and carries this app's own signature.</p>
 <input type="file" id="f" accept=".apk" aria-label="App file"><button id="u" disabled>Send and install</button>
-<div id="t" hidden><h2>This tablet</h2><p>Wi-Fi, updates to Android itself, and the choice of home app.</p><button id="g" class="q">Open tablet settings</button></div>
+<div id="t" hidden><h2>This tablet</h2><p>Wi-Fi, updates to Android itself, and the choice of home app.</p><button id="g" class="q">Open tablet settings</button>
+<div id="w" hidden><h2>Coming back from other apps</h2><p id="wt"></p><button id="wb" class="q">Turn it on</button></div></div>
 </div>
 <script>
 const $=i=>document.getElementById(i),day=t=>new Date(t).toLocaleString([],{dateStyle:'medium',timeStyle:'short'});let was,last;
@@ -34,6 +35,7 @@ const act=(b,f)=>async()=>{b.disabled=true;$('e').textContent='';try{show(await 
 $('i').onclick=act($('i'),()=>call('/install','POST'));$('c').onclick=act($('c'),()=>call('/check','POST'));$('o').onchange=act($('o'),()=>call('/overnight/'+ +$('o').checked,'PUT'));
 $('f').onchange=()=>$('u').disabled=!$('f').files.length;$('u').onclick=act($('u'),()=>{$('s').textContent='Sending…';return call('/file','PUT',$('f').files[0])});
 if(window.TabletScreen?.openSettings){$('t').hidden=false;$('g').onclick=()=>TabletScreen.openSettings()}
+if(window.TabletScreen?.canReturn){const ways=()=>{const on=TabletScreen.canReturn();$('w').hidden=false;$('wb').hidden=on;$('wt').textContent=on?'On. Other apps show a “Back to Household” button, and this app returns when the display turns on or after 10 minutes without touches.':'Show a “Back to Household” button over other apps, and return here when the display turns on or after 10 minutes without touches. Android asks you to allow this once: choose Household, then turn on “Allow display over other apps”.'};ways();setInterval(ways,2000);$('wb').onclick=()=>TabletScreen.allowReturn()}
 const look=()=>call('').then(show).catch(()=>{if(last?.installing)$('s').textContent='The tablet is restarting the app…'});look();setInterval(look,4000);
 </script>
 </main></body></html>

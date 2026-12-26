@@ -53,7 +53,7 @@ class MainActivity : Activity() {
             // Only the hub opens here. Everything else goes to a normal browser.
             override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
                 if (r.url.scheme == "http" && r.url.host == "localhost" && r.url.port == HubService.PORT) return false
-                if (r.isForMainFrame && r.url.scheme == "https") runCatching { startActivity(Intent(Intent.ACTION_VIEW, r.url)) }
+                if (r.isForMainFrame && r.url.scheme == "https") openLink(r.url)
                 return true
             }
             override fun onPageFinished(v: WebView, url: String) = tellKeyboard()
@@ -124,6 +124,15 @@ class MainActivity : Activity() {
         }
     }
 
+    /** A browser that knows how shows the page with a close button that leads back here. Others just open it. */
+    private fun openLink(url: Uri) {
+        val page = Intent(Intent.ACTION_VIEW, url).putExtras(Bundle().apply { putBinder("android.support.customtabs.extra.SESSION", null) })
+        runCatching { startActivity(page) }
+    }
+
+    override fun onStart() { super.onStart(); WayBack.inFront = true }
+    override fun onStop() { WayBack.inFront = false; super.onStop() }
+
     private var looks = 0
 
     /** Opening went well once the home page has drawn something. If it never does, the rescue screen takes over. */
@@ -149,6 +158,9 @@ class MainActivity : Activity() {
         }
         /** On the wall there is no other way to reach Wi-Fi and the rest. */
         @JavascriptInterface fun openSettings() { runOnUiThread { runCatching { startActivity(Intent(android.provider.Settings.ACTION_SETTINGS)) } } }
+        /** Whether the button that leads back from other apps may be shown, and Android's page for allowing it. */
+        @JavascriptInterface fun canReturn() = WayBack.allowed(this@MainActivity)
+        @JavascriptInterface fun allowReturn() { runOnUiThread { runCatching { startActivity(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) }.onFailure { openSettings() } } }
         /** Android does not let an app switch networks itself, so this opens its own list of them. The extras ask for a button that leads back here. */
         @JavascriptInterface fun openWifi() {
             val list = Intent(android.provider.Settings.ACTION_WIFI_SETTINGS)

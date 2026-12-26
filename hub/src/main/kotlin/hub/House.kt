@@ -18,14 +18,14 @@ import java.util.Base64
 @Serializable
 data class Gadget(
     val id: String, val src: String, val at: String, val name: String, val room: String, val kind: String, val can: List<String>,
-    val warmest: Int = 2700, val coolest: Int = 6500, val dimmest: Int = 1, val fav: Boolean = false, val sure: Boolean = true,
+    val warmest: Int = 2700, val coolest: Int = 6500, val dimmest: Int = 1, val fav: Boolean = false, val sure: Boolean = true, val tuya: TuyaPoints? = null,
 )
 
 /** What a person asked for. Null means leave it as it is. */
 data class Wish(val on: Boolean?, val b: Int?, val k: Int?, val c: String?)
 
 /** The home's lights and plugs. Addresses, names and keys stay on this device and out of backups. */
-class House(private val store: Store, private val vault: Vault?, private val wiz: Wiz = Wiz(), private val govee: Govee = Govee(), private val now: () -> Long = System::currentTimeMillis) {
+class House(private val store: Store, private val vault: Vault?, private val wiz: Wiz = Wiz(), private val govee: Govee = Govee(), private val cloud: TuyaCloud = TuyaCloud(), private val tuya: TuyaLan = TuyaLan(), private val now: () -> Long = System::currentTimeMillis) {
     class Problem(message: String, val code: String = "") : Exception(message)
     private data class Live(val on: Boolean = false, val b: Int? = null, val k: Int? = null, val c: String? = null, val seen: Boolean = false, val misses: Int = 0, val setAt: Long = 0, val readAt: Long = 0)
 
@@ -35,6 +35,10 @@ class House(private val store: Store, private val vault: Vault?, private val wiz
     private val reading = Any()
     private var wizAt = 0L
     private var lookedAt = 0L
+    private val tuyaBusy = java.util.concurrent.atomic.AtomicBoolean()
+    private val tuyaLines = java.util.concurrent.ConcurrentHashMap<String, Any>()
+    @Volatile private var tuyaAt = 0L
+    @Volatile private var tuyaLookedAt = 0L
 
     @Synchronized private fun all() = gadgets
     @Synchronized private fun state(id: String) = live[id] ?: Live()
@@ -50,7 +54,7 @@ class House(private val store: Store, private val vault: Vault?, private val wiz
         return synchronized(this) {
             buildJsonObject {
                 putJsonObject("makers") {
-                    for (m in listOf(WIZ, GOVEE)) putJsonObject(m) { put("key", hasKey(m)); put("devices", gadgets.count { it.src == m }); notes[m]?.let { put("problem", it) } }
+                    for (m in listOf(WIZ, GOVEE, TUYA)) putJsonObject(m) { put("key", hasKey(m)); if (m == TUYA) put("lost", gadgets.count { it.tuya != null && it.at.isEmpty() }); put("devices", gadgets.count { it.src == m }); notes[m]?.let { put("problem", it) } }
                 }
                 put("devices", JsonArray(gadgets.map(::shown)))
             }
@@ -60,8 +64,9 @@ class House(private val store: Store, private val vault: Vault?, private val wiz
     private fun shown(g: Gadget) = state(g.id).let { s ->
         buildJsonObject {
             put("id", g.id); put("src", g.src); put("name", g.name); put("room", g.room); put("kind", g.kind); put("can", JsonArray(g.can.map(::JsonPrimitive)))
-            put("fav", if (g.fav) 1 else 0); put("on", if (s.on) 1 else 0); put("off", if (s.misses >= MISSES || s.readAt > 0 && !s.seen) 1 else 0)
+            put("fav", if (g.fav) 1 else 0); put("on", if (s.on) 1 else 0); put("off", if (s.misses >= MISSES || g.at.isEmpty() || s.readAt > 0 && !s.seen) 1 else 0)
             put("b", s.b ?: 100); put("k", s.k ?: 2700); put("c", s.c ?: ""); put("warmest", g.warmest); put("coolest", g.coolest)
+            if (g.tuya != null && g.at.isEmpty()) put("lost", 1)
         }
     }
 
@@ -83,6 +88,7 @@ class House(private val store: Store, private val vault: Vault?, private val wiz
                 Thread { runCatching { moved(wiz.find()) } }.apply { isDaemon = true; name = "wiz-search" }.start()
             }
         }
+        refreshTuya(start)
         val key = if (all().any { it.src == GOVEE }) key(GOVEE)?.let { String(it) } else null
         if (key != null) {
             val mine = all().filter { it.src == GOVEE }
@@ -101,6 +107,80 @@ class House(private val store: Store, private val vault: Vault?, private val wiz
                 }
             }
         }
+    }
+
+    /** Each of these needs a conversation of its own, so they are read beside each other and nobody waits for them. */
+    private fun refreshTuya(start: Long) {
+        val mine = all().filter { it.tuya != null }
+        if (mine.isEmpty() || start - tuyaAt < TUYA_EVERY || !tuyaBusy.compareAndSet(false, true)) return
+        tuyaAt = start
+        Thread {
+            try {
+                val keys = tuyaKeys()
+                val pool = java.util.concurrent.Executors.newFixedThreadPool(8)
+                mine.filter { it.at.isNotEmpty() }.groupBy { it.tuya!!.device }.forEach { (device, parts) ->
+                    pool.execute {
+                        val key = keys[device]
+                        val got = if (key == null) null else runCatching { synchronized(line(device)) { tuya.read(place(parts[0]), device, key, parts.flatMap { it.tuya!!.all }) } }.getOrNull()
+                        for (g in parts) keep(g.id, start) { s -> if (got == null) s.copy(misses = s.misses + 1) else g.tuya!!.reading(got).let { r -> s.copy(on = r.on, b = r.brightness ?: s.b, k = r.kelvin ?: s.k, c = sameColor(s.c, r.color), misses = 0) } }
+                    }
+                }
+                pool.shutdown(); pool.awaitTermination(1, java.util.concurrent.TimeUnit.MINUTES)
+                if (start - tuyaLookedAt > TUYA_LOOK_AGAIN && mine.any { it.at.isEmpty() || state(it.id).misses >= MISSES }) findTuya()
+            } catch (_: Exception) { } finally { tuyaBusy.set(false) }
+        }.apply { isDaemon = true; name = "smart-life" }.start()
+    }
+
+    private fun line(device: String) = tuyaLines.getOrPut(device) { Any() }
+    private fun place(g: Gadget) = TuyaLan.Place(InetAddress.getByName(g.at.substringBefore('|')), g.at.substringAfter('|'))
+    private fun tuyaKeys(): Map<String, ByteArray> = store.local("key-$TUYA")?.mapNotNull { (id, k) -> runCatching { id to vault!!.unlock(Base64.getDecoder().decode(k.jsonPrimitive.content)) }.getOrNull() }?.toMap().orEmpty()
+
+    /** Listens for Smart Life devices on the home Wi-Fi. Returns how many are still missing. */
+    fun findTuya(): Int {
+        val mine = all().filter { it.tuya != null }
+        if (mine.isEmpty()) throw Problem("Add the Tuya details first.")
+        tuyaLookedAt = now()
+        placed(tuya.find(mine.map { it.tuya!!.device }.toSet()))
+        return all().filter { it.tuya != null && it.at.isEmpty() }.distinctBy { it.tuya!!.device }.size
+    }
+
+    private fun placed(found: Map<String, TuyaLan.Place>) {
+        if (found.isEmpty()) return
+        change { l -> l.map { g -> g.tuya?.let { found[it.device] }?.let { g.copy(at = "${it.at.hostAddress}|${it.version}") } ?: g } }
+        tuyaAt = 0
+    }
+
+    /** Collects the devices and their keys from Tuya once. The access details themselves are not kept. */
+    fun setTuya(id: String, secret: String): JsonObject {
+        val v = vault ?: throw Problem("Keys can only be kept on the tablet.")
+        val a = id.trim(); val b = secret.trim()
+        if (!TUYA_ID.matches(a) || !TUYA_SECRET.matches(b)) throw Problem("Check both values. The ID has about 20 letters and numbers, and the secret has 32.")
+        val answer = try { cloud.things(a, b) } catch (e: TuyaCloud.Said) { throw Problem("Tuya says: ${e.message}") } catch (e: IOException) { throw Problem("Tuya could not be reached. Try again in a moment.") }
+        store.saveLocal("key-$TUYA", buildJsonObject { answer.things.forEach { put(it.id, Base64.getEncoder().encodeToString(v.lock(it.key.toByteArray(Charsets.ISO_8859_1)))) } })
+        val known = all().associateBy { it.id }
+        val mine = answer.things.flatMap { t -> t.parts.map { p ->
+            val gid = "tuya-${t.id.lowercase()}-${p.points.switch}"
+            known[gid]?.copy(can = p.points.can, tuya = p.points) ?: Gadget(gid, TUYA, "", p.name, NEW, p.kind, p.points.can, TuyaPoints.WARM, TuyaPoints.COOL, tuya = p.points)
+        } }
+        change { l -> l.filter { it.src != TUYA } + mine }
+        val lost = if (mine.isEmpty()) 0 else findTuya()
+        return buildJsonObject { put("ok", true); put("devices", mine.size); put("lost", lost); put("behindHub", answer.behindHub); put("leftOut", answer.leftOut) }
+    }
+
+    /** For a device that does not announce itself: the address that a person typed. */
+    fun placeTuya(id: String, typed: String) {
+        val g = gadget(id); val p = g.tuya ?: throw Problem("${g.name} doesn't need an address.")
+        val key = tuyaKeys()[p.device] ?: throw Problem("The key for ${g.name} is missing. Add the Tuya details again.")
+        placed(mapOf(p.device to (synchronized(line(p.device)) { tuya.at(typed, p.device, key, p.all) } ?: throw Problem("${g.name} did not answer at that address."))))
+    }
+
+    private fun setTuyaDevice(g: Gadget, w: Wish) {
+        if (g.at.isEmpty()) throw Problem("${g.name} hasn't been found on your Wi-Fi yet.")
+        val p = g.tuya!!; val s = state(g.id)
+        val key = tuyaKeys()[p.device] ?: throw Problem("The key for ${g.name} is missing. Add the Tuya details again.", "key")
+        try { synchronized(line(p.device)) { tuya.set(place(g), p.device, key, p.values(w, s.b, s.c)) } }
+        catch (e: TuyaLan.Refused) { throw Problem("${g.name} refused that change. Its key may be out of date.", "key") }
+        catch (e: IOException) { throw Problem("${g.name} did not respond. Closing the Smart Life app can help.") }
     }
 
     /** A reading that began before someone's change must not undo it on screen. */
@@ -161,7 +241,7 @@ class House(private val store: Store, private val vault: Vault?, private val wiz
 
     fun dropKey(maker: String) {
         store.dropLocal("key-$maker"); note(maker, null)
-        if (maker == GOVEE) change { l -> l.filter { it.src != GOVEE } }
+        if (maker != WIZ) change { l -> l.filter { it.src != maker } }
     }
 
     private fun hasKey(maker: String) = store.local("key-$maker") != null
@@ -173,7 +253,7 @@ class House(private val store: Store, private val vault: Vault?, private val wiz
         val g = gadget(id)
         val wish = Wish(w.on, w.b?.takeIf { "b" in g.can }?.coerceIn(g.dimmest, 100), w.k?.takeIf { "k" in g.can }?.coerceIn(g.warmest, g.coolest), w.c?.takeIf { "c" in g.can })
         if (wish == Wish(null, null, null, null)) throw Problem("${g.name} can't do that.")
-        if (g.src == WIZ) setWiz(g, wish) else try {
+        if (g.src == WIZ) setWiz(g, wish) else if (g.tuya != null) setTuyaDevice(g, wish) else try {
             govee.set(key(GOVEE)?.let { String(it) } ?: throw Problem("Add the Govee key first."), g.at.substringBefore('|'), g.at.substringAfter('|'), wish.on, wish.b, wish.k, wish.c)
         } catch (e: Govee.KeyRefused) { throw Problem("Govee no longer accepts the key. Add a new one under Connections.", "key") }
         catch (e: Govee.Busy) { throw Problem(e.message!!) }
@@ -214,7 +294,12 @@ class House(private val store: Store, private val vault: Vault?, private val wiz
     companion object {
         const val WIZ = "Wiz"
         const val GOVEE = "Govee"
+        const val TUYA = "Smart Life"
         const val NEW = "New devices"
+        private const val TUYA_EVERY = 6000L
+        private const val TUYA_LOOK_AGAIN = 600_000L
+        private val TUYA_ID = Regex("[0-9a-zA-Z]{12,40}")
+        private val TUYA_SECRET = Regex("[0-9a-zA-Z]{32}")
         private const val FILE = "house"
         private const val MISSES = 3
         private const val WIZ_EVERY = 3000L
@@ -242,13 +327,13 @@ fun Route.house(house: House?) {
     }
     val done = buildJsonObject { put("ok", true) }
     fun ApplicationCall.id() = parameters["id"]!!
-    fun ApplicationCall.maker() = when (parameters["maker"]) { "wiz" -> House.WIZ; "govee" -> House.GOVEE; else -> throw House.Problem("no such maker") }
+    fun ApplicationCall.maker() = when (parameters["maker"]) { "wiz" -> House.WIZ; "govee" -> House.GOVEE; "smartlife" -> House.TUYA; else -> throw House.Problem("no such maker") }
     fun JsonObject.prim(k: String) = this[k] as? JsonPrimitive
 
     route("/api/house") {
         get { call.answer { house!!.status() } }
-        post("/find/{maker}") { call.answer { b -> val new = if (call.maker() == House.WIZ) house!!.findWiz(b.prim("at")?.contentOrNull) else house!!.loadGovee(); buildJsonObject { put("new", new); if (call.maker() == House.WIZ) put("covered", Wiz.covered()) } } }
-        put("/key/{maker}") { call.answer { b -> house!!.setKey(call.maker(), b.prim("key")?.contentOrNull.orEmpty()); done } }
+        post("/find/{maker}") { call.answer { b -> if (call.maker() == House.TUYA) return@answer buildJsonObject { put("lost", house!!.findTuya()) }; val new = if (call.maker() == House.WIZ) house!!.findWiz(b.prim("at")?.contentOrNull) else house!!.loadGovee(); buildJsonObject { put("new", new); if (call.maker() == House.WIZ) put("covered", Wiz.covered()) } } }
+        put("/key/{maker}") { call.answer { b -> if (call.maker() == House.TUYA) return@answer house!!.setTuya(b.prim("id")?.contentOrNull.orEmpty(), b.prim("secret")?.contentOrNull.orEmpty()); house!!.setKey(call.maker(), b.prim("key")?.contentOrNull.orEmpty()); done } }
         delete("/key/{maker}") { call.answer { house!!.dropKey(call.maker()); done } }
         post("/device/{id}") {
             call.answer { b ->
@@ -257,6 +342,7 @@ fun Route.house(house: House?) {
                 house!!.set(call.id(), Wish(b.prim("on")?.let { it.intOrNull?.let { n -> n != 0 } ?: it.booleanOrNull }, b.prim("b")?.intOrNull, b.prim("k")?.intOrNull, color))
             }
         }
+        post("/device/{id}/at") { call.answer { b -> house!!.placeTuya(call.id(), b.prim("at")?.contentOrNull.orEmpty()); done } }
         post("/device/{id}/flash") { call.answer { house!!.flash(call.id()); done } }
         put("/device/{id}") { call.answer { b -> house!!.edit(call.id(), b.prim("name")?.contentOrNull, b.prim("room")?.contentOrNull, b.prim("fav")?.let { it.intOrNull?.let { n -> n != 0 } ?: it.booleanOrNull }); done } }
         delete("/device/{id}") { call.answer { house!!.forget(call.id()); done } }
