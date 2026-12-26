@@ -69,12 +69,12 @@ class Updates(private val c: Context) : UpdatePort {
     override fun check() = alone {
         val base = source ?: return@alone
         try {
-            val r = Release.read(String(get(base.resolve("latest/download/latest.json")!!, 64 * 1024L) { from -> java.io.ByteArrayOutputStream().also { out -> val b = ByteArray(8192); while (out.size() <= 64 * 1024) { val n = from.read(b); if (n < 0) break; out.write(b, 0, n) } }.toByteArray() }))
+            val r = Release.read(String(get(base.resolve("latest.json")!!, 64 * 1024L) { from -> java.io.ByteArrayOutputStream().also { out -> val b = ByteArray(8192); while (out.size() <= 64 * 1024) { val n = from.read(b); if (n < 0) break; out.write(b, 0, n) } }.toByteArray() }))
             val s = state()
             if (r.code <= code(mine)) apk.delete()
             else if (!(ready(s) && s.long("code") == r.code && s.text("sha") == r.sha256)) {
                 val tmp = File(dir, "download.apk")
-                get(base.resolve("download/${r.file}")!!, r.size) { copy(it, tmp, r.size) }
+                get(base.resolve(r.file)!!, r.size) { copy(it, tmp, r.size) }
                 check(sha(tmp) == r.sha256) { "The download did not match its checksum." }
                 keep(tmp, r.notes)
             }

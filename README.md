@@ -26,9 +26,9 @@ Open http://localhost:8420 and type the code it prints.
 
     ./release.sh /path/to/keys /path/to/output "What is new"
 
-This signs the app and writes `latest.json` beside it. Attach both to a GitHub release tagged `v<version>`. The key folder never belongs in this project. Losing it means the tablet can only take a new version after an uninstall, which erases its data.
+This signs the app and writes `latest.json`. Put `latest.json` at the top of the `updates` branch and the app file in its `v<version>/` folder. That branch holds nothing else. The key folder never belongs in this project. Losing it means the tablet can only take a new version after an uninstall, which erases its data.
 
-The tablet looks for `releases/latest/download/latest.json` every hour. It accepts only a newer version with the same signature, or one that shows the old key handed over to a new one. A person taps Install, or chooses overnight updates. A paired browser can also send a build on the App version page. If the app fails to open three times, a rescue screen in a separate process takes over, and it installs a newer version by itself.
+The tablet reads `latest.json` from that branch every hour. It accepts only a newer version with the same signature, or one that shows the old key handed over to a new one. A person taps Install, or chooses overnight updates. A paired browser can also send a build on the App version page. If the app fails to open three times, a rescue screen in a separate process takes over, and it installs a newer version by itself.
 
 ## Calendar
 

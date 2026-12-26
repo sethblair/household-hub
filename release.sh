@@ -21,5 +21,5 @@ import hashlib, json, os
 e = os.environ
 data = open(e["APK"], "rb").read()
 release = dict(code=int(e["CODE"]), name=e["NAME"], file="v%s/%s" % (e["NAME"], os.path.basename(e["APK"])), sha256=hashlib.sha256(data).hexdigest(), size=len(data), notes=e["NOTES"])
-json.dump(release, open(os.path.join(os.path.dirname(e["APK"]), "latest.json"), "w"), indent=1)'
+json.dump(release, open(os.path.join(os.path.dirname(e["APK"]), "..", "latest.json"), "w"), indent=1)'
 echo "$apk"

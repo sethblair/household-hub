@@ -12,7 +12,7 @@ android {
         targetSdk = 35
         versionCode = 14
         versionName = "0.14"
-        // Where releases are published, ending in "/releases/". Empty means updates are only sent from a paired browser.
+        // The folder that holds latest.json and the app files, ending in "/". Empty means updates are only sent from a paired browser.
         resValue("string", "update_source", providers.gradleProperty("updateSource").getOrElse(""))
     }
     // The app file does not name the commit it was built from.

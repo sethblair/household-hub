@@ -12,7 +12,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 import java.io.InputStream
 
-/** What a release says about itself, in `latest.json` beside the app file. */
+/** What a release says about itself, in `latest.json`. */
 @Serializable
 data class Release(val code: Long, val name: String, val file: String, val sha256: String, val size: Long, val notes: String = "") {
     init {
