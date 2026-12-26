@@ -33,10 +33,12 @@ class Wiz(
     data class Reading(val on: Boolean, val brightness: Int?, val kelvin: Int?, val color: String?)
 
     /** Finds devices: address by hardware id. Asks the whole network, and each address too, as some routers drop broadcasts. */
-    fun find(waitMs: Long = 3500): Map<String, InetAddress> {
+    fun find(): Map<String, InetAddress> {
+        val everyone = targets()
+        val waitMs = maxOf(3500, (everyone.size / AT_ONCE + 1) * PAUSE_MS * 2 + 1500)
         val hello = """{"method":"registration","params":{"phoneMac":"AAAAAAAAAAAA","register":false,"phoneIp":"1.2.3.4","id":"1"}}"""
         val seen = HashMap<String, InetAddress>()
-        exchange(targets().associateWith { hello }, "registration", waitMs, everyone = true) { from, reply ->
+        exchange(everyone.associateWith { hello }, "registration", waitMs, everyone = true) { from, reply ->
             reply.result?.text("mac")?.lowercase()?.takeIf(MAC::matches)?.let { seen[it] = from }
         }
         return seen
@@ -111,17 +113,25 @@ class Wiz(
             val start = System.nanoTime()
             fun passed() = (System.nanoTime() - start) / 1_000_000
             val answered = HashSet<InetAddress>()
-            val sends = ArrayDeque(listOf(0L, waitMs / 4, waitMs / 2))
             val buffer = ByteArray(4096)
+            val queue = ArrayDeque<InetAddress>()
+            var round = 0; var roundAt = 0L; var sendAt = 0L
             while (passed() < waitMs && !done()) {
-                if (sends.isNotEmpty() && passed() >= sends.first()) {
-                    sends.removeFirst()
-                    messages.forEach { (to, text) ->
-                        val bytes = text.toByteArray()
-                        if (to !in answered) runCatching { socket.send(DatagramPacket(bytes, bytes.size, InetSocketAddress(to, port))) }
-                    }
+                if (queue.isEmpty() && round < ROUNDS && passed() >= roundAt) {
+                    queue += messages.keys.filter { it !in answered }
+                    round++; roundAt = passed() + waitMs / 4
                 }
-                val until = minOf(waitMs, sends.firstOrNull() ?: waitMs) - passed()
+                // A few at a time, so a wide search does not flood the tablet or the router.
+                if (queue.isNotEmpty() && passed() >= sendAt) {
+                    repeat(minOf(AT_ONCE, queue.size)) {
+                        val to = queue.removeFirst()
+                        val bytes = messages.getValue(to).toByteArray()
+                        runCatching { socket.send(DatagramPacket(bytes, bytes.size, InetSocketAddress(to, port))) }
+                    }
+                    sendAt = passed() + PAUSE_MS
+                }
+                val next = if (queue.isNotEmpty()) sendAt else if (round < ROUNDS) roundAt else waitMs
+                val until = minOf(waitMs, next) - passed()
                 if (until <= 0) continue
                 socket.soTimeout = until.toInt()
                 val packet = DatagramPacket(buffer, buffer.size)
@@ -136,6 +146,9 @@ class Wiz(
     }
 
     companion object {
+        private const val ROUNDS = 3
+        private const val AT_ONCE = 64
+        private const val PAUSE_MS = 250L
         private const val GRACE_MS = 300L
         private const val NOT_SIGNED = -32602
         private const val WRONG_KEY = -32605
@@ -164,15 +177,29 @@ class Wiz(
             } else kelvin?.let { put("temp", it) }
         }
 
-        /** The network's shared address and every single address on it, for the usual small home network. */
+        private fun home() = NetworkInterface.getNetworkInterfaces().toList().filter { it.isUp && !it.isLoopback }.flatMap { it.interfaceAddresses }
+            .filter { val a = it.address; a is Inet4Address && a.isSiteLocalAddress && it.broadcast != null }
+
+        private fun number(a: InetAddress) = a.address.fold(0L) { n, b -> n * 256 + (b.toInt() and 255) }
+        private fun address(n: Long) = InetAddress.getByAddress(ByteArray(4) { (n shr (24 - 8 * it)).toByte() })
+
+        /** Every address on the network that [own] is part of. Some routers, eero among them, use four blocks of 256 instead of one. On still wider networks, only the nearest four. */
+        fun around(own: InetAddress, prefix: Int): List<InetAddress> {
+            val size = 1L shl (32 - prefix.coerceIn(22, 30))
+            val me = number(own); val first = me / size * size
+            // Its own block of 256 first, where a device is most likely to be.
+            return (first + 1..first + size - 2).filter { it != me }.sortedBy { it / 256 != me / 256 }.map(::address)
+        }
+
+        /** The network's shared address and every single address on it. */
         fun everywhereAtHome(): List<InetAddress> = runCatching {
-            val nets = NetworkInterface.getNetworkInterfaces().toList().filter { it.isUp && !it.isLoopback }.flatMap { it.interfaceAddresses }
-                .filter { val a = it.address; a is Inet4Address && a.isSiteLocalAddress && it.broadcast != null }
-            val single = nets.flatMap { n ->
-                val own = n.address.address
-                (1..254).map { InetAddress.getByAddress(byteArrayOf(own[0], own[1], own[2], it.toByte())) }.filter { it != n.address }
-            }
-            (nets.map { it.broadcast } + InetAddress.getByName("255.255.255.255") + single).distinct()
+            val nets = home()
+            (nets.map { it.broadcast } + InetAddress.getByName("255.255.255.255") + nets.flatMap { around(it.address, it.networkPrefixLength.toInt()) }).distinct()
         }.getOrDefault(emptyList())
+
+        /** What a search covers, in words, to show when it finds nothing. */
+        fun covered(): String = runCatching {
+            home().joinToString(" and ") { n -> around(n.address, n.networkPrefixLength.toInt()).plus(n.address).map(::number).let { "${address(it.min()).hostAddress} to ${address(it.max()).hostAddress}" } }
+        }.getOrDefault("")
     }
 }

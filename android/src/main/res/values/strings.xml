@@ -1,1 +1,4 @@
-<resources><string name="app_name">Household</string></resources>
+<resources>
+    <string name="app_name">Household</string>
+    <string name="starting">Getting things ready</string>
+</resources>

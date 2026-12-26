@@ -67,8 +67,24 @@ class HouseTest {
         val old = light(51); val moved = FakeWiz("127.0.0.52", "a8bb50060051").also { open += it; it.silent = true }
         val h = house(old, moved); h.findWiz(); val id = h.look()[0].s("id")
         old.silent = true; moved.silent = false; time += 200_000
-        repeat(5) { h.look() }
+        repeat(3) { h.look() }; assertEquals("1", h.look()[0].s("off"))
+        val end = System.nanoTime() + 10_000_000_000
+        while (h.look()[0].s("off") != "0" && System.nanoTime() < end) Thread.sleep(100)
         assertEquals("0", h.look()[0].s("off")); h.set(id, Wish(true, null, null, null)); assertEquals("true", moved.pilot.s("state"))
+    }
+
+    @Test fun `a search covers the whole network, nearest first`() {
+        fun around(a: String, p: Int) = Wiz.around(InetAddress.getByName(a), p).map { it.hostAddress }
+        val eero = around("192.168.5.20", 22)
+        assertEquals(1021, eero.size); assertTrue(eero.containsAll(listOf("192.168.4.1", "192.168.6.77", "192.168.7.254")))
+        assertTrue(eero.take(255).all { it.startsWith("192.168.5.") }); assertFalse("192.168.5.20" in eero || "192.168.8.1" in eero || "192.168.3.255" in eero || "192.168.7.255" in eero)
+        assertEquals(253, around("192.168.1.9", 24).size); assertEquals(1021, around("10.0.200.9", 16).size)
+    }
+
+    @Test fun `a wide search still hears every light`() {
+        val near = light(81); val far = FakeWiz("127.0.3.200", "a8bb50060082").also { open += it }
+        val w = Wiz(TEST_PORT, atHome = { it.isLoopbackAddress }, targets = { Wiz.around(InetAddress.getByName("127.0.0.5"), 22) })
+        assertEquals(setOf(near.mac, far.mac), w.find().keys)
     }
 
     @Test fun `only home addresses are ever contacted`() {

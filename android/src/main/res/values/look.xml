@@ -1,0 +1,8 @@
+<resources>
+    <!-- What shows until the page has drawn: the page's own background and quiet text. -->
+    <color name="start_back">#FFFFFF</color>
+    <color name="start_text">#5F6368</color>
+    <style name="Start" parent="@android:style/Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowBackground">@color/start_back</item>
+    </style>
+</resources>

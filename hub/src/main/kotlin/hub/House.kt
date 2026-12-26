@@ -77,7 +77,11 @@ class House(private val store: Store, private val vault: Vault?, private val wiz
                 keep(g.id, start) { s -> if (r == null) s.copy(misses = s.misses + 1) else s.copy(on = r.on, b = r.brightness ?: s.b, k = r.kelvin ?: s.k, c = sameColor(s.c, r.color), misses = 0) }
             }
             // The router may have given a silent device a new address.
-            if (mine.any { state(it.id).misses == MISSES } && start - lookedAt > LOOK_AGAIN) { lookedAt = start; moved(wiz.find(1500)) }
+            if (mine.any { state(it.id).misses == MISSES } && start - lookedAt > LOOK_AGAIN) {
+                lookedAt = start
+                // On its own, because a search takes a while and screens are waiting for this answer.
+                Thread { runCatching { moved(wiz.find()) } }.apply { isDaemon = true; name = "wiz-search" }.start()
+            }
         }
         val key = if (all().any { it.src == GOVEE }) key(GOVEE)?.let { String(it) } else null
         if (key != null) {
@@ -241,7 +245,7 @@ fun Route.house(house: House?) {
 
     route("/api/house") {
         get { call.answer { house!!.status() } }
-        post("/find/{maker}") { call.answer { val new = if (call.maker() == House.WIZ) house!!.findWiz() else house!!.loadGovee(); buildJsonObject { put("new", new) } } }
+        post("/find/{maker}") { call.answer { val new = if (call.maker() == House.WIZ) house!!.findWiz() else house!!.loadGovee(); buildJsonObject { put("new", new); if (call.maker() == House.WIZ) put("covered", Wiz.covered()) } } }
         put("/key/{maker}") { call.answer { b -> house!!.setKey(call.maker(), b.prim("key")?.contentOrNull.orEmpty()); done } }
         delete("/key/{maker}") { call.answer { house!!.dropKey(call.maker()); done } }
         post("/device/{id}") {

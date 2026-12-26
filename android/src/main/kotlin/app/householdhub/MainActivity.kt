@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.view.Gravity
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
@@ -19,6 +20,8 @@ import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import android.widget.TextView
 
 /** The wall display: a full-screen view of the hub running inside this same app. */
 class MainActivity : Activity() {
@@ -56,7 +59,9 @@ class MainActivity : Activity() {
             override fun onPageFinished(v: WebView, url: String) = tellKeyboard()
             // The hub can take a moment to start after a reboot.
             override fun onReceivedError(v: WebView, r: WebResourceRequest, e: WebResourceError) {
-                if (r.isForMainFrame) main.postDelayed({ web.loadUrl(home) }, 700)
+                if (!r.isForMainFrame) return
+                cover()
+                main.postDelayed({ web.loadUrl(home) }, 300)
             }
         }
         web.webChromeClient = object : WebChromeClient() {
@@ -66,7 +71,8 @@ class MainActivity : Activity() {
                 return runCatching { startActivityForResult(p.createIntent(), 2) }.onFailure { picking = null }.isSuccess
             }
         }
-        setContentView(web)
+        setContentView(FrameLayout(this).apply { addView(web); addView(cover) })
+        cover()
         if (Build.VERSION.SDK_INT >= 30) {
             // The page keeps its full size and lays itself out above the keyboard, so it only needs the height.
             // Older versions shrink the page instead.
@@ -82,11 +88,47 @@ class MainActivity : Activity() {
         main.postDelayed(::lookAtPage, 3000)
     }
 
+    private val cover by lazy {
+        TextView(this).apply {
+            gravity = Gravity.CENTER
+            textSize = 22f
+            isClickable = true // touches must not reach the page underneath
+            setTextColor(getColor(R.color.start_text))
+            setBackgroundColor(getColor(R.color.start_back))
+        }
+    }
+    private var covered = false
+    private val sayWaiting = Runnable { cover.setText(R.string.starting) }
+    private val uncover = Runnable(::uncoverWhenDrawn)
+
+    /** Hides the page, and the browser's own error text, until the hub has answered and the page has drawn. */
+    private fun cover() {
+        if (covered) return
+        covered = true
+        cover.animate().cancel()
+        cover.alpha = 1f
+        cover.text = ""
+        cover.visibility = View.VISIBLE
+        main.postDelayed(sayWaiting, 1500) // a quick start needs no words
+        main.postDelayed(uncover, 100)
+    }
+
+    private fun uncoverWhenDrawn() {
+        main.postDelayed(uncover, 100)
+        web.evaluateJavascript(DRAWN) { drawn ->
+            if (drawn != "true" || !covered) return@evaluateJavascript
+            covered = false
+            main.removeCallbacks(uncover)
+            main.removeCallbacks(sayWaiting)
+            cover.animate().alpha(0f).setDuration(250).withEndAction { cover.visibility = View.GONE }
+        }
+    }
+
     private var looks = 0
 
     /** Opening went well once the home page has drawn something. If it never does, the rescue screen takes over. */
     private fun lookAtPage() {
-        web.evaluateJavascript("!!document.querySelector('#view')?.childElementCount || location.pathname !== '/'") { drawn ->
+        web.evaluateJavascript(DRAWN) { drawn ->
             if (drawn == "true") Health.reset(this)
             else if (++looks < 40) main.postDelayed(::lookAtPage, 3000)
             else { Health.failed(this); rescue() }
@@ -107,6 +149,12 @@ class MainActivity : Activity() {
         }
         /** On the wall there is no other way to reach Wi-Fi and the rest. */
         @JavascriptInterface fun openSettings() { runOnUiThread { runCatching { startActivity(Intent(android.provider.Settings.ACTION_SETTINGS)) } } }
+        /** Android does not let an app switch networks itself, so this opens its own list of them. The extras ask for a button that leads back here. */
+        @JavascriptInterface fun openWifi() {
+            val list = Intent(android.provider.Settings.ACTION_WIFI_SETTINGS)
+                .putExtra("extra_prefs_show_button_bar", true).putExtra("extra_prefs_set_next_text", "").putExtra("extra_prefs_set_back_text", "Back to the app")
+            runOnUiThread { runCatching { startActivity(list) }.onFailure { openSettings() } }
+        }
     }
 
     /** This screen runs the hub, so it needs no code. It still gets its own key like every other screen. */
@@ -144,4 +192,9 @@ class MainActivity : Activity() {
     override fun onBackPressed() { if (::web.isInitialized && web.canGoBack()) web.goBack() }
 
     override fun onDestroy() { main.removeCallbacksAndMessages(null); if (::web.isInitialized) web.destroy(); super.onDestroy() }
+
+    private companion object {
+        /** True once one of the hub's own pages shows something. The browser's error page is never on localhost. */
+        const val DRAWN = "location.host === 'localhost:${HubService.PORT}' && (!!document.querySelector('#view')?.childElementCount || location.pathname !== '/')"
+    }
 }
