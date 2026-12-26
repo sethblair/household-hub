@@ -1,8 +1,8 @@
 {
- "code": 14,
- "name": "0.14",
- "file": "v0.14/household-0.14.apk",
- "sha256": "fd7a568fa7c329f2014329bb2310a3bd4d518d0cdc229509a8d6a448a39f0fd2",
+ "code": 15,
+ "name": "0.15",
+ "file": "v0.15/household-0.15.apk",
+ "sha256": "d21b3944a4a6f14a523342fe3e4b11641455323c356198203f7cf713797e2607",
  "size": 11363959,
- "notes": "The tablet can now update itself over Wi-Fi."
+ "notes": "First update sent over Wi-Fi. Nothing else has changed."
 }
