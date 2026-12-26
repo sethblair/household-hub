@@ -1,6 +1,5 @@
 /* Motion. The easing matches motion.js. */
 :root{--ease:cubic-bezier(.22,.8,.24,1)}
-.leaving{position:fixed;overflow:hidden;pointer-events:none;z-index:6}
 .ghost{position:fixed!important;margin:0;z-index:7;pointer-events:none}
 .btn,.ib,.tag,.swt,.who button,.sw,.wd3{transition:scale .22s var(--ease),background-color .25s,color .25s,outline-color .2s}
 .btn:active,.tag:active,.who button:active{scale:.96}.ib:active,.swt:active,.sw:active{scale:.92}
@@ -28,7 +27,7 @@
 /* house */
 .hs-t{transition:background-color .4s,color .3s}.hs-f{transition:width .4s var(--ease),background-color .4s}.hs-m:active .hs-f{transition:none}
 /* weather frame */
-#wxf{opacity:0;transition:opacity .45s}#wxf.ready{opacity:1}
+#wxf{opacity:0}#wxf.ready{opacity:1}
 .nowl{transition:top 1s}
 @media(prefers-reduced-motion:reduce){*,*::before{transition:none!important}}
 

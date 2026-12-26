@@ -15,7 +15,7 @@ function mount(el,opt={}){let o={mode:'sample',units:'F',theme:'light',place:WX.
  const root=document.createElement('div'),box=document.createElement('div'),sk=spare||{el:Object.assign(document.createElement('div'),{className:'wxh-sky'})};spare=null;root.className='wxh';root.tabIndex=0;root.setAttribute('role','button');box.className='wxh-in';root.append(sk.el,box);el.append(root);
  const open=()=>o.onOpen?.(),key=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open()}};root.addEventListener('click',open);root.addEventListener('keydown',key);
  const put=(p,c,t)=>{const n=document.createElement(p);n.className=c;if(t!=null)n.textContent=t;return n};
- function draw(){root.dataset.theme=o.theme;box.replaceChildren();if(!S){box.append(put('div','wxh-top',o.place.name),put('div','wxh-rain',o.failed?'No recent forecast':'Loading the forecast'));return}
+ function draw(){root.dataset.theme=o.theme;box.replaceChildren();if(!S){box.append(put('div','wxh-top',o.place.name),put('div','wxh-rain'+(o.failed?'':' wxh-wait'),o.failed?'No recent forecast':'Loading the forecast'));return}
   const F=o.units==='F',T=c=>c==null?'\u2013':Math.round(F?c*1.8+32:c).toString().replace(/^-0$/,'0').replace('-','\u2212')+'\u00b0',f=S.f,k=WX.nowI(f),H=f.hourly,day=H.time[k].slice(0,10),d=Math.max(0,f.daily.time.indexOf(day));
   const hh=t=>{const h=+t.slice(11,13),m=t.slice(14,16);return F?`${(h+11)%12+1}:${m} ${h<12?'AM':'PM'}`:t.slice(11,16)},q=WX.rainSoon(f,hh),st=WX.skyState(f,k,true);
   sk.sky??=new WeatherSky(sk.el,{clearTop:true});sk.sky.resume();sk.sky.set({...st,lat:o.place.latitude,lon:o.place.longitude});

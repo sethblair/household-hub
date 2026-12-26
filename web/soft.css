@@ -6,15 +6,15 @@ body{background:var(--ground);grid-template-rows:minmax(0,1fr)}
 
 /* frame */
 #rail{background:none;color:var(--ink);padding:10px 0;gap:1px}
-#rail button{width:auto;margin:0 7px;border-radius:var(--tr);font-size:14px;color:light-dark(#4f545a,#a9adb3)}
+#rail button{width:auto;margin:0 5px;padding:0;border-radius:var(--tr);font-size:13.5px;letter-spacing:-.005em;color:light-dark(#4f545a,#a9adb3)}
 #rail button[aria-current]{color:var(--ink);font-weight:600}#rail button[aria-current]::before{background:var(--pill);border-radius:var(--tr)}
 #rail .apb{background:var(--ground);bottom:-10px}
-#view,.leaving{border-radius:var(--pr);background:var(--bg)}
+#view{border-radius:var(--pr);background:var(--bg)}
 #view{height:auto;margin:var(--g) var(--g) var(--g) 0}
 /* These lay out their own panels on the ground. */
-#view:has(>.split),#view:has(>.chs),.leaving:has(>.split),.leaving:has(>.chs),#view:has(>.dt),.leaving:has(>.dt),#view:has(>#wxf){background:none;border-radius:0}
-#view:has(>.grid),.leaving:has(>.grid){background:none;border-radius:0}#view:has(>.grid){margin:5px 5px 5px 0}
-#view:has(>.sky2),.leaving:has(>.sky2){background:#0a0e1c}
+#view:has(>.split),#view:has(>.chs),#view:has(>.dt),#view:has(>.wxhold){background:none;border-radius:0}
+#view:has(>.grid){background:none;border-radius:0}#view:has(>.grid){margin:5px 5px 5px 0}
+#view:has(>.sky2){background:#0a0e1c}
 .split{gap:var(--g)}.split>*{border-radius:var(--pr);background:var(--bg)}
 .split>.lists{background:var(--coral)}.split>.nl{background:var(--sun)}.split>.hs-r{background:#ffe08a}.set .split>.lists,.split.set>.lists{background:light-dark(#dcdfe3,#23272e)}
 
@@ -34,8 +34,11 @@ body{background:var(--ground);grid-template-rows:minmax(0,1fr)}
 .dh.now b{background:var(--ink);color:var(--bg);border-radius:11px;padding:2px 9px;margin-left:-3px}
 .dh .ad{border-radius:9px;margin-right:4px;flex-basis:calc(100% - 4px)}
 .dc{border-left:0;background:repeating-linear-gradient(var(--line) 0 1px,transparent 1px 60px)}.dc.we{background-color:transparent}
-.ev{border:0;border-radius:12px;padding:7px 11px;margin-top:2px}.ev.sm{padding:3px 11px}.ev.nr{padding-inline:8px}
-.ev.sm b{white-space:nowrap}.ev>span:not(.ew){display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ev{border:0;border-radius:12px;padding:7px 11px;margin-top:2px}
+/* app.js (evFit) sets the size, the padding and the number of title lines. A title that is still too long fades out at the edge. */
+.ev b{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:normal}.et{display:block;white-space:nowrap;overflow:hidden}.ev [hidden]{display:none}
+.ev.one{display:flex;align-items:center;gap:8px;border-radius:9px}.ev.one b{display:block;white-space:nowrap;flex:0 1 auto;min-width:0}.ev.one .et{flex:none;opacity:.85}
+.ev.fade b{-webkit-mask:linear-gradient(90deg,#000 calc(100% - 18px),#0000);mask:linear-gradient(90deg,#000 calc(100% - 18px),#0000)}
 .ev.sel,.ad.sel{box-shadow:0 0 0 2px var(--bg),0 0 0 5px var(--ink);z-index:4}
 .nowl{right:6px;border-radius:2px}
 .cal header{padding:18px 20px 10px 24px}
@@ -94,7 +97,7 @@ body{background:var(--ground);grid-template-rows:minmax(0,1fr)}
 .ckg{width:calc(100% - 20px);margin:0 10px;padding-inline:14px;border-radius:14px}.ckd i{border-radius:3px}
 
 /* Timers */
-#view:has(>.tms),.leaving:has(>.tms){background:#ffb39e}
+#view:has(>.tms){background:#ffb39e}
 .tms header{padding:18px 24px 14px}.tmg{gap:var(--g);padding:0 14px 14px}.tmr{border-radius:20px;padding-left:24px}.whs::before{border-radius:14px}
 
 /* Photos follow the light or dark setting, like every other page. */
@@ -129,3 +132,19 @@ body{grid-template-rows:minmax(0,1fr) auto}#view{margin:var(--g) var(--g) 0}#vie
 .hs-d header{padding:18px 20px 10px 24px}.hs-d header h1{font-size:38px}.hs-d h2,.hs-h{padding-inline:24px}.ch-v .ch-m{padding-left:16px;gap:12px}.ch-v .ch-o{margin-right:0}
 .split>*{overflow-x:hidden}
 .mlf>svg:not(.i),.mlf>img{clip-path:inset(0 0 24px)}
+
+/* waiting: a soft shape where something will be, or three quiet dots. Only opacity moves, which costs the tablet next to nothing. */
+.sk{background:color-mix(in srgb,var(--ink) 9%,transparent);border-radius:18px;animation:sk 1.5s ease-in-out infinite alternate,skin .3s .2s backwards}@keyframes sk{to{opacity:.45}}@keyframes skin{from{visibility:hidden}}
+.sk.ln{height:18px;border-radius:9px;margin-top:16px}.sk.ln:nth-child(3n){width:82%}.sk.ln:nth-child(3n+1){width:64%}
+.wt{display:inline-flex;align-items:center;gap:5px;color:var(--dim);font-size:17px;font-weight:500;letter-spacing:0;animation:skin .3s .2s backwards}.hs-e .wt{color:inherit}.wt i{width:8px;height:8px;border-radius:50%;background:currentColor;flex:none;animation:dot .6s ease-in-out infinite alternate}.wt i:nth-child(2){animation-delay:.2s}.wt i:nth-child(3){animation-delay:.4s}.wt span{margin-left:7px}@keyframes dot{from{opacity:.25}}
+.btn.busy{animation:sk .7s ease-in-out infinite alternate;pointer-events:none}
+.hs-k{width:100%;padding:0;margin-top:10px}.hs-k .sk{height:132px;background:#fff8}
+.wxhold{display:grid;grid-template-columns:minmax(0,36%) minmax(0,1fr);gap:var(--g)}.wxhold>.sk{border-radius:var(--pr);background:light-dark(#d9dbd9,#1c1f23)}.wxhold>div:last-child:not(.sk){display:grid;grid-template-rows:80px 1fr 90px;gap:16px;background:var(--bg);border-radius:var(--pr);padding:20px}
+.wxh-wait{animation:sk 1s ease-in-out infinite alternate}.ph,.h-photo{background:var(--soft)}
+@media(orientation:portrait),(max-width:700px){.wxhold{grid-template-columns:minmax(0,1fr);grid-template-rows:42% 1fr}}
+@media(prefers-reduced-motion:reduce){.sk,.wt i,.btn.busy,.wxh-wait{animation:none}}
+.calup{display:inline-flex;align-items:center;gap:7px;min-height:40px;margin:-4px 0 -12px;padding:0;max-width:330px;font-size:15px;font-weight:500;color:var(--dim)}.calup[hidden]{display:none}.calup .i{width:18px;height:18px;flex:none}.calup span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.calup.bad{color:var(--hot-ink,var(--ink))}.calup.busy .i{animation:turn .9s linear infinite}@keyframes turn{to{transform:rotate(1turn)}}
+@media(prefers-reduced-motion:reduce){.calup.busy .i{animation:none}}
+/* holidays: quieter than the household's own all-day events */
+.dh .hol{flex:0 0 calc(100% - 4px);min-width:0;padding:4px 8px;border-radius:9px;background:var(--soft);color:var(--ink);font-size:14px;font-weight:500;line-height:1.2;white-space:normal;text-wrap:balance}
+.mo .hol{background:var(--soft);color:var(--ink);font-weight:500}.mo .out .hol{color:var(--dim)}

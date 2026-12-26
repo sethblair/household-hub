@@ -153,7 +153,6 @@ dialog h2{font-size:24px;margin-bottom:6px}
 <main id="main"><nav id="nav" aria-label="Weather levels"></nav><div id="ab"></div><div id="view"></div></main></div>
 <dialog id="dlg" aria-labelledby="dt"><div id="dh"><h2 id="dt">Your places</h2><button class="btn" id="close">Done</button></div>
 <form id="find"><input id="q" placeholder="Add a city or ZIP code" aria-label="Add a city or ZIP code" autocomplete="off" enterkeyhint="search"><button class="btn go">Search</button></form><p id="msg" role="status"></p><div id="plist"></div></dialog>
-<script src="map-us.js"></script>
 <script src="stars.js"></script>
 <script src="sky.js"></script>
 <script src="core.js"></script>
@@ -315,13 +314,13 @@ function hour(){const{d,h}=S,g=k=>X(k,d,h),T0=g('temperature_2m'),F=g('apparent_
 function alerts(){$('view').innerHTML=`<h1>${A.length?(live?'':'Sample: ')+A.length+(A.length>1?' alerts':' alert')+' for '+esc(place.name):alertErr?'Alerts could not be checked':'No alerts to show'}</h1><p class="sub">${place.cc!=='US'?'Alerts cover the United States.':alertErr&&live?'The National Weather Service could not be reached, so anything below may be out of date. Check weather.gov.':live?'From the US National Weather Service.':'A sample alert.'}</p><div style="margin-top:16px">${A.map(({properties:a})=>`<article><h2>${esc(a.event)}</h2><p><b>${esc(span(a))}</b></p><p>${esc(a.severity)} severity, ${esc(a.certainty).toLowerCase()}. ${esc(a.areaDesc)}</p><p>${esc(a.description)}</p><p>${esc(a.instruction)}</p><p class="sub">${esc(a.senderName)}</p></article>`).join('')}</div>`;sky(0,nowH(),'Now')}
 
 /* The map is drawn from map-us.js. V is the view: centre in degrees, k in pixels per degree of longitude. */
-let fr=12,play=false,V=null,frames={},dirty=0,idle,M=window.MAP_US,fsig='';
+let fr=12,play=false,V=null,frames={},dirty=0,idle,M=null,fsig='';
 const MY=l=>Math.log(Math.tan(Math.PI/4+l*Math.PI/360))*180/Math.PI,IY=y=>Math.atan(Math.exp(y*Math.PI/180))*360/Math.PI-90;
 const kmk=km=>km/(111.32*Math.cos(place.latitude*Math.PI/180)),usRadar=()=>live&&place.cc==='US',rkey=()=>place.latitude+','+place.longitude;
 /* Unpack each line once into Mercator degrees with a bounding box, so off-screen lines are skipped. */
 const unpack=a=>a.map(l=>{const n=l.length,o=new Float32Array(n);let x=0,y=0,x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;for(let i=0;i<n;i+=2){x+=l[i];y+=l[i+1];const X=x/M.q,Y=MY(y/M.q);o[i]=X;o[i+1]=Y;x0=Math.min(x0,X);x1=Math.max(x1,X);y0=Math.min(y0,Y);y1=Math.max(y1,Y)}return{o,x0,x1,y0,y1}});
 let geo=null;
-function radar(){const usa=usRadar();fr=12;play=false;if(!geo&&M)geo={us:unpack(M.us),st:unpack(M.st),co:unpack(M.co),nb:unpack(M.nb),lk:unpack(M.lk)};
+function radar(){M??=window.MAP_US;if(!M)return void addEventListener('load',()=>S.v==='radar'&&render(),{once:true});const usa=usRadar();fr=12;play=false;if(!geo&&M)geo={us:unpack(M.us),st:unpack(M.st),co:unpack(M.co),nb:unpack(M.nb),lk:unpack(M.lk)};
  $('view').innerHTML=`<h1>Radar, last two hours</h1><p class="sub">${live&&!usa?'Radar covers the United States':'Drag to move the map, pinch or use the buttons to zoom'}</p><div id="rad"><canvas id="rc" tabindex="0" role="application" aria-label="Radar map around ${esc(place.name)}. Arrow keys move, plus and minus zoom."></canvas><div class="tag" id="rt"></div><div class="zb"><button id="zi" aria-label="Zoom in">+</button><button id="zo" aria-label="Zoom out">−</button><button id="zc" aria-label="Centre on ${esc(place.name)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.200"><circle cx="12" cy="12" r="6"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></svg></button></div>${live&&!usa?'':`<div class="key">Light<i${usa?' style="background:linear-gradient(90deg,#5b7fc4,#2ecc40,#f5e02a,#e8261c)"':''}></i>Heavy</div>`}</div><div class="row" style="flex-wrap:nowrap"><button class="btn go" id="pl">Play</button><input type="range" id="rr" min="0" max="12" value="12" aria-label="Radar time"><b id="ra"></b></div><p class="sub mapc">Map: US Census, Natural Earth, <a href="https://www.geonames.org/">GeoNames</a>${usa?'. Radar: NOAA MRMS':''}</p>`;
  if(V?.p!==rkey()){V=null;frames={};fsig=''}
  ro=new ResizeObserver(()=>{const c=$('rc'),w=c.clientWidth,h=c.clientHeight,q=Math.min(devicePixelRatio||1,2);c.width=w*q;c.height=h*q;if(!V)V={p:rkey(),x:place.longitude,y:MY(place.latitude),k:Math.min(w,h)/2/kmk(160)};redraw();fetchFrames()});ro.observe($('rad'));
@@ -423,9 +422,13 @@ $('q').addEventListener('input',()=>{if(!$('q').value.trim()){say('');listMine()
 let sq=0;$('find').addEventListener('submit',async e=>{e.preventDefault();const q=$('q').value.trim(),my=++sq;if(q.length<2)return;$('q').blur();say('Searching…');try{const j=await get('https://geocoding-api.open-meteo.com/v1/search?count=6&language=en&name='+encodeURIComponent(q));if(my!==sq)return;const a=(j.results||[]).map(p=>({name:p.name,region:[p.admin1,p.country].filter(Boolean).join(', '),cc:p.country_code,latitude:+p.latitude,longitude:+p.longitude,timezone:p.timezone}));if(a.length){listFound(a);say('')}else{listMine();say('No place found with that name.')}}catch{if(my!==sq)return;listMine();say(live?'Search can’t be reached right now. Try again in a moment.':'Search can’t be reached from this page.')}});
 let rz;addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(()=>D&&S.v!=='radar'&&render(),150)});
 route();load();document.fonts?.ready.then(()=>D&&render());
+// The app keeps this page when another area is open. It rests until it is shown again, and after a minute away it starts from the week.
+let left=0;addEventListener('message',e=>{if(parent===self||e.source!==parent||!e.data||!('wxShow'in e.data))return;if(!e.data.wxShow){left=Date.now();return SKY?.pause()}SKY?.resume();if(left&&Date.now()-left>6e4&&S.v!=='week')location.replace('#week');else if(D&&left&&Date.now()-left>6e4)render();left=0;due()})
 }
 </script><script>
 // Bridge to the tablet app that shows this page in a frame.
-if(parent!==self){document.documentElement.classList.add('inapp');addEventListener('message',e=>{if(e.source!==parent||!e.data||!('wxTheme'in e.data))return;const t=e.data.wxTheme;/^(dark|light)$/.test(t)?document.documentElement.dataset.theme=t:delete document.documentElement.dataset.theme});let last=0;for(const v of['pointerdown','pointermove','keydown'])addEventListener(v,()=>{if(Date.now()-last>1500){last=Date.now();parent.postMessage({wxTouch:1},'*')}},{capture:true,passive:true});parent.postMessage({wxReady:1},'*')}
+if(parent!==self){document.documentElement.classList.add('inapp');addEventListener('message',e=>{if(e.source!==parent||!e.data||!('wxTheme'in e.data))return;const t=e.data.wxTheme;/^(dark|light)$/.test(t)?document.documentElement.dataset.theme=t:delete document.documentElement.dataset.theme});let last=0;for(const v of['pointerdown','pointermove','keydown'])addEventListener(v,()=>{if(Date.now()-last>1500){last=Date.now();parent.postMessage({wxTouch:1},'*')}},{capture:true,passive:true});parent.postMessage({wxReady:1},'*');}
 </script>
+<!-- The map is large and only the radar needs it, so it comes after the first picture. -->
+<script src="map-us.js"></script>
 </body></html>

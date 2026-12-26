@@ -9,8 +9,11 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const hex=(c,or='#5a5f66')=>/^#[0-9a-f]{6}$/i.test(c)?c:or;
 function noteHtml(h){const d=new DOMParser().parseFromString(String(h??''),'text/html'),ok=/^(P|DIV|BR|H1|H2|H3|UL|OL|LI|B|STRONG|I|EM|U|S|SPAN)$/;d.querySelectorAll('script,style,iframe,object,embed,template,svg,math,noscript,textarea,title,select').forEach(x=>x.remove());
 [...d.body.querySelectorAll('*')].reverse().forEach(x=>{if(!ok.test(x.tagName))return x.replaceWith(...x.childNodes);[...x.attributes].forEach(a=>x.removeAttribute(a.name))});return d.body.innerHTML}
+// Something is on its way. It shows only after a moment, so quick answers do not flicker.
+const wt=t=>`<span class="wt" role="status"><i></i><i></i><i></i><span>${esc(t)}</span></span>`,skel=(n,c='')=>`<div class="sk ${c}" aria-hidden="true"></div>`.repeat(n);
 const uid=()=>Math.random().toString(36).slice(2,9);
-const fmt=(d,o)=>new Intl.DateTimeFormat(undefined,o).format(d);
+// Making a formatter is slow and a calendar page needs dozens, so each one is made once.
+const FMT=new Map,fmtr=o=>{const k=JSON.stringify(o);let f=FMT.get(k);if(!f)FMT.set(k,f=new Intl.DateTimeFormat(undefined,o));return f},fmt=(d,o)=>fmtr(o).format(d);
 const clock=m=>{const d=new Date(2024,0,1,0,m),o={hour:h24?'2-digit':'numeric',hourCycle:h24?'h23':'h12'};return fmt(d,m%60||h24?{...o,minute:'2-digit'}:o)};
 let h24=new Intl.DateTimeFormat(undefined,{hour:'numeric'}).resolvedOptions().hour12===false;
 let WS=1;try{WS=new Intl.Locale(navigator.language).region==='US'?0:1}catch{}
@@ -19,7 +22,7 @@ const hm=m=>`${pad(m/60|0)}:${pad(m%60)}`,mh=s=>{const[a,b]=s.split(':').map(Num
 const COLORS=[['#1f4fd8','Blue'],['#8ccdfb','Sky'],['#17705a','Green'],['#a8d672','Lime'],['#ffcf33','Yellow'],['#ff8465','Coral'],['#c2263e','Red'],['#ffb3cf','Pink'],['#6b3fc4','Purple'],['#5a5f66','Gray']];
 const TAGS=()=>[{id:'you',name:'Alex',c:'#1f4fd8'},{id:'sam',name:'Sam',c:'#ff8465'},{id:'mia',name:'Mia',c:'#ffcf33'},{id:'all',name:'Shared',c:'#17705a'}];
 
-const ICON={
+const ICON={refresh:'M20 5v5h-5M20 10a8 8 0 1 0 .3 4.500',
 sound:'M4 9.500h3.500L12 5.500v13l-4.500-4H4zM15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11',
 text:'M5 6.500V5h14v1.500M12 5v14M9.500 19h5',move:'M12 4v16M4 12h16M9.500 6.500 12 4l2.500 2.500M9.500 17.500 12 20l2.500-2.500M6.500 9.500 4 12l2.500 2.500M17.500 9.500 20 12l-2.500 2.500',down:'M6 9l6 6 6-6',check:'M5 12.500l4.500 4.500L19 7.500',apps:'M4.500 4.500h6v6h-6zM13.500 4.500h6v6h-6zM4.500 13.500h6v6h-6zM13.500 13.500h6v6h-6z',minus:'M6 12h12',
 settings:'M4 7h9M17 7h3M15 4.500v5M4 17h3M11 17h9M9 14.500v5',

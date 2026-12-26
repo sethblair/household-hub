@@ -6,7 +6,7 @@ const until=async(f,what,ms=12000)=>{const t=Date.now();for(;;){try{const v=awai
 let h;(async()=>{h=start();await until(()=>/code: (\d{8})/.test(out),'start');const code=out.match(/code: (\d{8})/)[1];
 const b=await chromium.launch(),errs=[];const U='http://localhost:8421/';
 const open=async(name,w,he)=>{const c=await b.newContext({viewport:{width:w,height:he},locale:'en-US'});const p=await c.newPage();p.on('pageerror',e=>errs.push(name+': '+e.message));await p.route(/^https?:\/\/(?!localhost)/,r=>r.abort());return p};
-const pair=async(p,code,name)=>{await p.goto(U);assert.match(p.url(),/\/pair$/);await p.fill('#code',code);await p.fill('#name',name);await p.click('button');await p.waitForURL(U);await until(()=>p.evaluate(()=>Object.keys(HUB.base).length>5),'first sync')};
+const pair=async(p,code,name)=>{await until(async()=>(await fetch(U+'pair')).ok,'listening');await p.goto(U);assert.match(p.url(),/\/pair$/);await p.fill('#code',code);await p.fill('#name',name);await p.click('button');await p.waitForURL(U);await until(()=>p.evaluate(()=>Object.keys(HUB.base).length>5),'first sync')};
 const A=await open('A',1280,800),B=await open('B',1100,760);
 await pair(A,code,'Tablet');
 await A.evaluate(()=>{STG.sec='hub';go('settings')});await A.click('text=Manage');await A.click('#add');const c2=(await until(()=>A.textContent('#c'),'code')).replace(' ','');

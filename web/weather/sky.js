@@ -34,11 +34,15 @@ const spr=(()=>{let c;return()=>{if(c)return c;c=document.createElement('canvas'
 /* ---- the moon: real dark plains and bright craters, lit from the true sun angle ---- */
 const MARIA=[[-16,33,20],[17,28,12],[30,8,15],[59,17,8],[51,-8,11],[35,-15,6],[-55,20,20],[-50,2,17],[-40,38,10],[-17,-21,12],[-39,-24,8],[0,57,7],[-25,57,7],[25,56,6],[-23,-9,8],[3,13,5]],CRAT=[[-11,-43,2.6,1],[-20,10,2.6,.8],[-38,8,1.6,.6],[-47,24,1.6,.8],[60,-9,1.4,.4],[27,-70,2,.3],[45,45,2,.3]];
 const sv=(lo,la)=>[Math.cos(la*R)*Math.sin(lo*R),Math.sin(la*R),Math.cos(la*R)*Math.cos(lo*R)];let MT,moonCache={};
-function moonTex(n){if(MT)return MT;const o=new Float32Array(n*n),ma=MARIA.map(m=>[sv(m[0],m[1]),m[2]*R]),cr=CRAT.map(m=>[sv(m[0],m[1]),m[2]*R,m[3]]);
- for(let j=0;j<n;j++)for(let i=0;i<n;i++){const x=(i+.5)/n*2-1,y=1-(j+.5)/n*2,q=x*x+y*y;if(q>1)continue;const z=Math.sqrt(1-q),w=(fb(x*3.2+20,y*3.2+30)-.5)*.62;let v=.9+(fb(x*11+3,y*11+8)-.5)*.2,dk=0;
+/* The weather page runs in a frame of the app. It borrows the moon's surface from the app instead of working it out again. */
+const SHARE=(()=>{try{return parent.skyShare??={}}catch{return{}}})();
+function moonTex(n){if(MT??=SHARE.moon)return MT;const g=moonRows(n);while(!g.next().done);return MT}
+let MG;function moonWarm(){if(MT??=SHARE.moon)return true;MG??=moonRows(260);for(let i=0;i<4;i++)if(MG.next().done)return true;return false}
+function*moonRows(n){const o=new Float32Array(n*n),ma=MARIA.map(m=>[sv(m[0],m[1]),m[2]*R]),cr=CRAT.map(m=>[sv(m[0],m[1]),m[2]*R,m[3]]);
+ for(let j=0;j<n;j++){yield;for(let i=0;i<n;i++){const x=(i+.5)/n*2-1,y=1-(j+.5)/n*2,q=x*x+y*y;if(q>1)continue;const z=Math.sqrt(1-q),w=(fb(x*3.2+20,y*3.2+30)-.5)*.62;let v=.9+(fb(x*11+3,y*11+8)-.5)*.2,dk=0;
   for(const[c,r]of ma){const a=Math.acos(cl(x*c[0]+y*c[1]+z*c[2],-1,1));dk=1-(1-dk)*(1-.92*(1-sm(r*.45,r*1.4,a+w*.3)))}v-=dk*(.27+.16*fb(x*8,y*8+50));
   for(const[c,r,b]of cr){const a=Math.acos(cl(x*c[0]+y*c[1]+z*c[2],-1,1)),an=Math.atan2(y-c[1],x-c[0]);v+=b*(.34*(1-sm(r*.4,r*1.4,a))+.2*Math.exp(-a/(r*7))*(.35+.65*Math.pow(vn(an*7+40,2),2)*2))}
-  o[j*n+i]=cl(v,.2,1.12)}return MT=o}
+  o[j*n+i]=cl(v,.2,1.12)}}SHARE.moon=MT=o}
 function moonDisc(p,n=260){const k=n+'|'+Math.round(p.elong*40)+(p.wax?'w':'n');if(moonCache[k])return moonCache[k];const T=moonTex(260),sc=260/n,c=document.createElement('canvas');c.width=c.height=n;const g=c.getContext('2d'),im=g.createImageData(n,n),lx=Math.sin(p.elong)*(p.wax?1:-1),lz=-Math.cos(p.elong);
  for(let j=0;j<n;j++)for(let i=0;i<n;i++){const x=(i+.5)/n*2-1,y=1-(j+.5)/n*2,q=Math.sqrt(x*x+y*y);if(q>1)continue;const z=Math.sqrt(1-q*q),d=x*lx+z*lz,li=sm(-.03,.16,d)*(.62+.38*Math.pow(cl(d,0,1),.5)),v=T[Math.floor((j+.5)*sc)*260+Math.floor((i+.5)*sc)],a=4*(j*n+i),e=.05;im.data[a]=255*v*(li+e*.8);im.data[a+1]=250*v*(li+e);im.data[a+2]=236*v*(li+e*1.5);im.data[a+3]=255*sm(1,.985,q)*Math.max(li*1.2,.34)}
  g.putImageData(im,0,0);if(n===260)moonCache={[k]:c};return c}
@@ -75,19 +79,21 @@ class WeatherSky{
  constructor(el,o={}){this.el=el;this.o={clearTop:false,face:90,...o};this.b=this.mk();this.g=this.mk();this.f=this.mk();this.L=document.createElement('canvas');this.N=document.createElement('canvas');this.calm=matchMedia('(prefers-reduced-motion: reduce)');this.gs=.6;this.fl=0;this.nextBolt=2500;this.drops=[];this.seen=true;
   this.initGL();this.onLost=e=>{e.preventDefault();this.gl=null;this.g.style.display='none';this.need=1};this.g.addEventListener('webglcontextlost',this.onLost);
   this.ro=new ResizeObserver(()=>this.size());this.ro.observe(el);this.io=new IntersectionObserver(e=>{this.seen=e[0].isIntersecting});this.io.observe(el);this.T0=performance.now();this.last=0;this.lg=-1e9;
-  this.loop=n=>{if(this.dead)return;this.raf=requestAnimationFrame(this.loop);if(document.hidden||!this.seen||!this.S||!this.W)return;this.frame(n)};this.raf=requestAnimationFrame(this.loop)}
+  this.loop=n=>{if(this.dead)return;this.raf=requestAnimationFrame(this.loop);if(document.hidden||!this.seen||!this.S||!this.W)return;const w=n-this.last;if(this.painted&&(n<(window.skyHold||0)||w<this.gap()-4))return;this.painted=1;this.frame(n)};this.raf=requestAnimationFrame(this.loop)}
+ /* Milliseconds between pictures. Light on water and slow clouds need far fewer than rain or lightning, and every one costs the whole screen a redraw. */
+ gap(){const S=this.S,X=this.X;return S.rr>.03||S.sn>.05&&S.rr>.02||S.stm>.5||Math.abs(S.cc-X.cloud)>.01||Math.abs(S.rr-X.rain)>.001?32:this.W*this.H>4e5?50:66}
  mk(){const c=document.createElement('canvas');c.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none';c.setAttribute('aria-hidden','true');this.el.append(c);return c}
  initGL(){const gl=this.g.getContext('webgl',{premultipliedAlpha:true,antialias:false,powerPreference:'low-power'});if(!gl)return;const sh=(t,s)=>{const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(o));return o};
   try{const p=gl.createProgram();gl.attachShader(p,sh(gl.VERTEX_SHADER,'attribute vec2 a;void main(){gl_Position=vec4(a,0,1);}'));gl.attachShader(p,sh(gl.FRAGMENT_SHADER,FS));gl.linkProgram(p);gl.useProgram(p);gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);const a=gl.getAttribLocation(p,'a');gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,2,gl.FLOAT,false,0,0);this.u=n=>gl.getUniformLocation(p,n);this.U={};for(const n of['r','t','cov','hor','top','dark','storm','flash','fx','sun','lit','shd','hz'])this.U[n]=this.u(n);this.gl=gl}catch(e){console.warn('Sky clouds fell back to plain ones:',e.message)}}
- size(){const w=this.el.clientWidth,h=this.el.clientHeight;if(!w||!h)return;this.W=w;this.H=h;this.q=Math.min(devicePixelRatio||1,2);for(const c of[this.b,this.f,this.L,this.N]){c.width=Math.round(w*this.q);c.height=Math.round(h*this.q)}this.gsize();this.fc={};this.hy=h*(this.o.clearTop?.83:.82);this.seed();this.need=1}
+ size(force){const w=this.el.clientWidth,h=this.el.clientHeight;if(!w||!h||!force&&w===this.W&&h===this.H&&this.q===Math.min(devicePixelRatio||1,2))return;this.painted=0;this.W=w;this.H=h;this.q=Math.min(devicePixelRatio||1,2);for(const c of[this.b,this.f,this.L,this.N]){c.width=Math.round(w*this.q);c.height=Math.round(h*this.q)}this.gsize();this.fc={};this.hy=h*(this.o.clearTop?.83:.82);this.seed();this.need=1}
  gsize(){this.g.width=Math.max(60,Math.round(this.W*this.gs));this.g.height=Math.max(60,Math.round(this.H*this.gs));this.lg=-1e9}
- set(s){const t={cloud:0,rain:0,snow:false,storm:false,fog:false,wind:8,windDir:270,lines:false,...s};t.rain=Math.max(0,+t.rain||0);t.cloud=cl(+t.cloud||0,0,100);if(!this.S)this.S={...t,cc:t.cloud,rr:t.rain,sn:t.snow?1:0,stm:t.storm?1:0,fg:t.fog?1:0,tt:t.time};this.X=t;Object.assign(this.S,{lat:t.lat,lon:t.lon,snow:t.snow,lines:t.lines});if(Math.abs(t.time-this.S.tt)>108e5||this.calm.matches)this.S.tt=t.time;this.need=1}
- opt(o){Object.assign(this.o,o);this.size()}
+ set(s){const t={cloud:0,rain:0,snow:false,storm:false,fog:false,wind:8,windDir:270,lines:false,...s};t.rain=Math.max(0,+t.rain||0);t.cloud=cl(+t.cloud||0,0,100);if(!this.S)this.S={...t,cc:t.cloud,rr:t.rain,sn:t.snow?1:0,stm:t.storm?1:0,fg:t.fog?1:0,tt:t.time};this.X=t;const same=JSON.stringify({...t,time:Math.round(t.time/3e5)});if(same===this.same&&Math.abs(t.time-this.S.tt)<108e5)return;this.same=same;this.painted=0;Object.assign(this.S,{lat:t.lat,lon:t.lon,snow:t.snow,lines:t.lines});if(Math.abs(t.time-this.S.tt)>108e5||this.calm.matches)this.S.tt=t.time;this.need=1}
+ opt(o){Object.assign(this.o,o);this.size(true)}
  seed(){const r=rng(3);this.drops=[...Array(1500)].map(()=>({x:r(),y:r(),z:r(),s:r()}));this.rings=[]}
  frame(n){const S=this.S,X=this.X,dt=Math.min(80,n-this.last||16);this.last=n;const calm=this.calm.matches,k=calm?1:1-Math.exp(-dt/260),near=(a,b)=>Math.abs(a-b)<1e-3?b:a+(b-a)*k;
   const o=[S.cc,S.rr,S.sn,S.stm,S.fg,S.tt].join();S.cc=near(S.cc,X.cloud);S.rr=near(S.rr,X.rain);S.sn=near(S.sn,X.snow?1:0);S.stm=near(S.stm,X.storm?1:0);S.fg=near(S.fg,X.fog?1:0);S.tt=Math.abs(S.tt-X.time)<3e4?X.time:S.tt+(X.time-S.tt)*k;
   if(this.need||o!==[S.cc,S.rr,S.sn,S.stm,S.fg,S.tt].join()){if(this.need||n-(this.bt||0)>45){this.need=0;this.bt=n;this.back();this.lg=-1e9}else this.need=0,this.pend=1}else if(this.pend){this.pend=0;this.need=1}
-  this.bolt(n,dt,calm);if(this.gl&&(n-this.lg>(calm?1e12:this.fl>.02?30:75))){const a=performance.now();this.clouds(calm?40:(n-this.T0)/1e3);this.lg=n;const c=performance.now()-a;this.gc=mix(this.gc??c,Math.max(c,(dt>45?30:0)),.1);if(this.gc>24&&this.gs>.22){this.gs*=.75;this.gc=8;this.gsize()}}
+  this.bolt(n,dt,calm);if(this.gl&&(n-this.lg>(calm?1e12:this.fl>.02?30:75))){const a=performance.now();this.clouds(calm?40:(n-this.T0)/1e3);this.lg=n;const c=performance.now()-a;this.gc=mix(this.gc??c,Math.max(c,(dt>this.gap()+30?30:0)),.1);if(this.gc>24&&this.gs>.22){this.gs*=.75;this.gc=8;this.gsize()}}
   this.front(n,dt,calm)}
  /* camera looks along the compass direction o.face, east unless told otherwise, tilted up a little */
  cam(){const S=this.S,a=this.o.face*R,t=35*R,th=lst(S.tt,S.lon),sp=Math.sin(S.lat*R),cp=Math.cos(S.lat*R),ct=Math.cos(th),st=Math.sin(th),K=this.hy*.98/1.418,W=this.W,hy=this.hy;const ca=Math.cos(a),sa=Math.sin(a);
@@ -166,7 +172,7 @@ class WeatherSky{
   for(let i=0;i<Math.max(1,I*7*area)&&Math.random()<.35+I;i++)if(this.rings.length<150){const f=Math.random();this.rings.push([Math.random()*W,this.wl+6+f*(H-this.wl-10),f,n])}this.rings=this.rings.filter(p=>n-p[3]<520);g.strokeStyle=css(mc(A.h,[255,255,255],.45));g.lineWidth=1;for(const[x,y,f,b]of this.rings){const a=(n-b)/520;g.globalAlpha=(1-a)*.5;g.beginPath();g.ellipse(x,y,(2+13*a)*(.4+f),(.7+3.2*a)*(.4+f),0,0,7);g.stroke()}g.globalAlpha=1}
  /* pause() stops the loop entirely, resume() picks it up again */
  pause(){this.dead=1;cancelAnimationFrame(this.raf)}
- resume(){if(!this.dead)return;this.dead=0;this.last=0;this.need=1;this.raf=requestAnimationFrame(this.loop)}
+ resume(){if(!this.dead)return;this.dead=0;this.last=0;if(!this.painted)this.need=1;this.raf=requestAnimationFrame(this.loop)}
  destroy(){this.dead=1;cancelAnimationFrame(this.raf);this.ro.disconnect();this.io.disconnect();this.gl?.getExtension('WEBGL_lose_context')?.loseContext();for(const c of[this.b,this.g,this.f])c.remove()}
 }
-Object.assign(WeatherSky,{disc,phases,riseSet});WeatherSky.phase=phase;WeatherSky.moon=moon;WeatherSky.sun=sun;window.WeatherSky=WeatherSky})();
+Object.assign(WeatherSky,{disc,phases,riseSet,warm:moonWarm});WeatherSky.phase=phase;WeatherSky.moon=moon;WeatherSky.sun=sun;window.WeatherSky=WeatherSky})();

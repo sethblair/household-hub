@@ -3,7 +3,12 @@
 const BLOCKS={calendar:['Calendar',4,6,2,3],weather:['Weather',2,2,1,1],reminders:['Reminders',2,2,1,2],photos:['Photos',1,2,1,1],board:['Board',1,2,1,1],notes:['Notes',2,2,1,1],meals:['Tonight’s dinner',2,1,1,1],timer:['Timer',1,1,1,1]};
 const HOME0=['calendar','weather','reminders','photos','board'];
 const homeReset=()=>HOME0.map(k=>({k,w:BLOCKS[k][1],h:BLOCKS[k][2]}));
-const H={edit:false,view:'3',top:null,sel:null};
+const H={edit:false,view:'3',top:null,sel:null,held:0};
+// The home calendar keeps the present a little below its top edge. Scrolling it by hand holds it still until nobody has touched the screen for three minutes.
+const hNowTop=()=>Math.max(0,minNow()-75);
+function hFollow(){if(cur!=='home'||H.edit||D||document.hidden||!$('#sheet').hidden)return;const wk=$('.k-calendar .wk',view);if(!wk||$('.ev.drag',wk))return;
+if(H.held){if(Date.now()-Math.max(H.held,SVR.at)<18e4)return;H.held=0;H.top=null}
+const to=Math.min(hNowTop(),wk.scrollHeight-wk.clientHeight);if(Math.abs(wk.scrollTop-to)>=1)wk.scrollTo({top:to,behavior:still.matches||svOn()?'auto':'smooth'})}
 
 const BODY={
 calendar(el,b){const t=new Date(),mo=moonInfo(t),N=H.view==='7'?7:+H.view||1,vis=mine;
@@ -12,7 +17,7 @@ el.innerHTML=`<header class="hcal"><h1>${fmt(t,{weekday:'long',month:'long',day:
 <div class="seg">${[['1','Day'],['3','3 days'],['7','Week'],['m','Month']].map(([k,l])=>`<button class="btn ${H.view===k?'on':''}" data-act="hview" data-id="${k}">${l}</button>`).join('')}</div></header>`;
 if(H.view==='m'){el.insertAdjacentHTML('beforeend',briefRow()+monthGrid(new Date(t.getFullYear(),t.getMonth(),1),vis));return}
 el.insertAdjacentHTML('beforeend',briefRow()+weekGrid(H.view==='7'?day(-(t.getDay()-WS+7)%7):day(),N,vis));
-const wk=$('.wk',el);wk.scrollTop=H.top??Math.max(0,Math.min(minNow()-120,8*60)-22);wk.onscroll=()=>{if(wk.isConnected)H.top=wk.scrollTop};dragEvents(wk)},
+const wk=$('.wk',el);if(H.top==null)H.held=0;wk.scrollTop=H.top??hNowTop();for(const n of['pointerdown','wheel','keydown'])wk.addEventListener(n,()=>{H.held=Date.now()},{passive:true});wk.onscroll=()=>{if(wk.isConnected&&H.held)H.top=wk.scrollTop};evFit(wk);dragEvents(wk)},
 weather(el){wxHome?.destroy();wxHome=WeatherHome.mount(el,{...wlBlock(),onOpen:()=>H.edit||go('weather')})},
 reminders(el){const k=key(new Date()),v=S.todos.filter(r=>mine(r)&&(r.done?r.at>Date.now()-6e4:r.due&&r.due<=k));el.innerHTML=`<button class="link" data-go="reminders"><h2>To do today</h2>${ic('right')}</button><div class="hl">${v.map(todo).join('')||'<p class="dim">Nothing left for today.</p>'}</div>`},
 photos(el){const v=photos(),p=v[Math.floor(Date.now()/36e5)%v.length];el.innerHTML=`<button class="h-photo" data-act="photo" data-id="${esc(p.id)}" aria-label="Open photo">${pic(p)}<span class="capt">${esc(p.t)}</span></button>`},

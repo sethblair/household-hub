@@ -1,4 +1,4 @@
-// Motion: one easing, short distances. Things that stay on screen glide to their new place, new things settle in, and one area fades out before the next fades in.
+// Motion: one easing, short distances. Things that stay on screen glide to their new place, new things settle in, and a new area moves a few pixels into place.
 const EASE='cubic-bezier(.22,.8,.24,1)',still={q:matchMedia('(prefers-reduced-motion:reduce)'),get matches(){return this.q.matches||S.motion===false}};
 const play=(el,frames,o={})=>still.matches||!el?null:el.animate(frames,{duration:420,easing:EASE,fill:'backwards',...o});
 const MV={cur:null,sig:'',kept:'.bk[data-k],.ev[data-id],.todo,.rem h2,.nl .n,.tmr,.ph,.apt',pills:['#rail [aria-current]','.lists .l[aria-current]','.nl .n[aria-current]','.hs-r .l[aria-current]'],scrolls:'.wk,.rem,.nl,.hl,.lists,.skp,.ed,.tmg,.aps'};
@@ -8,18 +8,17 @@ const mvSig=()=>({calendar:U.cal,home:H.view,reminders:U.list,notes:U.note,house
 const mvRects=()=>{const m=new Map;$$(MV.kept,view).forEach(e=>{const id=mvId(e),b=e.closest('.bk'),o=(b&&b!==e?b:view).getBoundingClientRect(),r=e.getBoundingClientRect();if(id)m.set(e.classList[0]+id,{x:r.left-o.left,y:r.top-o.top,w:r.width,h:r.height,r,e,done:e.classList.contains('done')})});return m};
 const mvPills=()=>{const l=MV.pills.map(q=>[q,$(q)]);$$('.seg',view).forEach((s,i)=>l.push(['seg'+i,$('.on',s)]));return new Map(l.filter(x=>x[1]).map(([q,e])=>{const s=getComputedStyle(e,'::before');return[q,{e,r:e.getBoundingClientRect(),c:s.backgroundColor}]}))};
 
-function motionBefore(){$$('.leaving').forEach(e=>e.remove());if(still.matches||MV.cur===null)return null;
-const m={cur:MV.cur,sig:MV.sig,off:MV.off,pills:mvPills(),rects:mvRects(),scroll:$$(MV.scrolls,view).map(e=>e.scrollTop)};
-if(m.cur!==cur&&!$('#wxf',view)){const g=document.createElement('div'),r=view.getBoundingClientRect(),s=$$(MV.scrolls+',.mo',view).map(e=>[e,e.scrollTop]),y=view.scrollTop;g.className='leaving';g.inert=true;g.style.cssText=`left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px`;g.append(...view.childNodes);document.body.append(g);g.scrollTop=y;s.forEach(([e,t])=>{if(t)e.scrollTop=t});m.old=g}
+function motionBefore(){if(still.matches||MV.cur===null)return null;
+const m={cur:MV.cur,sig:MV.sig,off:MV.off,pills:mvPills(),rects:MV.cur===cur?mvRects():null,scroll:MV.cur!==cur?[]:$$(MV.scrolls,view).map(e=>e.scrollTop)};
 return m}
 
 function motionAfter(m){MV.cur=cur;MV.sig=mvSig();MV.off=U.off;
 if(still.matches)return;
 if(!m){settle();return}
 slidePills(m);
-if(m.cur!==cur){const ks=known().map(a=>a[0]),d=ks.indexOf(cur)<ks.indexOf(m.cur)?-1:1,side=innerHeight>innerWidth,to=side?`${18*d}px 0`:`0 ${18*d}px`;
-if(m.old){const a=play(m.old,[{opacity:1},{opacity:0}],{duration:140,easing:'ease-out',fill:'forwards'});a.onfinish=a.oncancel=()=>m.old.remove()}
-if(cur==='home'&&!H.edit)settle(to);else if(cur!=='weather')play(view.firstElementChild,[{opacity:0,translate:to},{opacity:1,translate:'0 0'}],{delay:90});return}
+if(m.cur!==cur){// One short move of the whole page. Nothing fades and nothing of the old page is kept, so the tablet has one picture to draw, not three.
+const ks=known().map(a=>a[0]),d=ks.indexOf(cur)<ks.indexOf(m.cur)?-1:1,to=innerHeight>innerWidth?`${14*d}px 0`:`0 ${14*d}px`;
+if(cur!=='weather')play(view.firstElementChild,[{translate:to},{translate:'0 0'}],{duration:220});return}
 if(m.sig===MV.sig)$$(MV.scrolls,view).forEach((e,i)=>{if(m.scroll[i]&&!e.matches('.wk'))e.scrollTop=m.scroll[i]});
 if((cur==='calendar'&&m.off!==U.off)||m.sig!==MV.sig){const d=cur==='calendar'&&m.off!==U.off&&m.sig===MV.sig?(U.off>m.off?1:-1)*36:0,q={calendar:'.wk,.mo',home:'.k-calendar .wk,.k-calendar .mo',reminders:'.rem',notes:'.ed',house:'.hs-d',chores:'.ch-v,.ch-l'}[cur];
 play($(q,view),[{opacity:0,translate:d?`${d}px 0`:'0 10px'},{opacity:1,translate:'0 0'}]);if(cur!=='notes')return}
@@ -39,6 +38,8 @@ gone.forEach(([,a])=>{const r=a.r;if(r.top<v.top||r.bottom>v.bottom+1||r.height>
 
 // The highlight behind the chosen tab slides from the old choice to the new one.
 function slidePills(m){mvPills().forEach((b,q)=>{const a=m.pills.get(q);if(!a||(q!=='#rail [aria-current]'&&m.cur!==cur))return;const x=a.r.left-b.r.left,y=a.r.top-b.r.top;if(Math.abs(x)+Math.abs(y)<2)return;
+// On the rail every button is the same size, so only its place changes and the page behind is never laid out again.
+if(q==='#rail [aria-current]'&&Math.abs(a.r.width-b.r.width)<2){play(b.e,[{translate:'0 0'},{translate:'0 0'}],{duration:240});return b.e.animate([{transform:`translate(${x}px,${y}px)`},{transform:'none'}],{duration:240,easing:EASE,pseudoElement:'::before'})}
 play(b.e,[{translate:'0 0'},{translate:'0 0'}]);b.e.animate([{transform:`translate(${x}px,${y}px)`,width:a.r.width+'px',height:a.r.height+'px',backgroundColor:a.c},{transform:'none',width:b.r.width+'px',height:b.r.height+'px',backgroundColor:b.c}],{duration:420,easing:EASE,pseudoElement:'::before'});
 const o=[...b.e.parentNode.children].find(e=>e!==b.e&&e.matches('button'));if(o)play(b.e,[{color:getComputedStyle(o).color},{}],{duration:300})})}
 
