@@ -1,8 +1,8 @@
 {
- "code": 19,
- "name": "0.19",
- "file": "v0.19/household-0.19.apk",
- "sha256": "9b03ceaf036a60a08cf345e9baabb6bd1c266b4b163a0bf88db58d68cc14e052",
- "size": 11466359,
- "notes": "A Back to Household button over other apps, and the app returns when the display turns on. Turn it on under App version. Smart Life lights and plugs in House."
+ "code": 20,
+ "name": "0.20",
+ "file": "v0.20/household-0.20.apk",
+ "sha256": "d650037170808beb5f6f20efa396dcc71f7d1b63e9206e9194215f315f7364df",
+ "size": 11474551,
+ "notes": "Finds Smart Life devices that do not announce themselves. A Favorites list in House."
 }
