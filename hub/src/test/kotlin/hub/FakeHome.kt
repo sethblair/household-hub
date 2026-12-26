@@ -134,7 +134,8 @@ class FakeTuya(val ip: String, val id: String, val key: String, val version: Str
             if (command == 3) { mine = p; s.getOutputStream().write(TuyaLan.pack55aa(1, 4, ByteArray(4) + aes(true, real, theirs + seal(real, mine)), real)); continue }
             if (command == 5) { check(p.contentEquals(seal(real, theirs))); k = aes(true, real, ByteArray(16) { (mine[it].toInt() xor theirs[it].toInt()).toByte() }, false); continue }
             if (String(p.take(3).toByteArray()) == version) p = p.copyOfRange(15, p.size)
-            if (!modern) p = aes(false, k, p)
+            // Like real ones, it answers a stranger too, locked with its own key.
+            if (!modern) p = runCatching { aes(false, k, p) }.getOrNull() ?: run { say(command, "json obj data unvalid"); return }
             val q = Json.parseToJsonElement(String(p)).jsonObject
             if (command == 10 || command == 16) say(command, JsonObject(mapOf("dps" to JsonObject(dps.toMap()))).toString())
             else { dps += ((q["data"] ?: q).jsonObject["dps"]!!.jsonObject); say(command, "") }
@@ -144,7 +145,7 @@ class FakeTuya(val ip: String, val id: String, val key: String, val version: Str
 }
 const val TUYA_PORT = 16668
 const val TUYA_EAR = 16667
-fun testTuya() = TuyaLan(TUYA_PORT, listOf(TUYA_EAR), atHome = { it.isLoopbackAddress }, everyone = { emptyList() }, patienceMs = 700)
+fun testTuya(reach: List<String> = emptyList()) = TuyaLan(TUYA_PORT, listOf(TUYA_EAR), atHome = { it.isLoopbackAddress }, everyone = { reach.map(InetAddress::getByName) }, patienceMs = 700)
 
 /** A stand-in for Tuya's developer service. The first region knows the project but none of its devices, like a wrong choice of region. */
 class FakeTuyaCloud(private val devices: List<FakeTuya>) : AutoCloseable {

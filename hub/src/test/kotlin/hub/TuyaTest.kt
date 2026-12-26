@@ -47,6 +47,19 @@ class TuyaTest {
         house.dropKey("Smart Life"); assertTrue(look().isEmpty()); assertNull(Store(dir).local("key-Smart Life"))
     }
 
+    @Test fun `a router that passes no announcements on`() {
+        smart.forEach { it.loud = false }; Thread.sleep(600)
+        val stranger = FakeTuya("127.0.4.3", "neighbor0001", "neighborneighbor", "3.4", emptyMap(), loud = false)
+        try {
+            val lan = testTuya((1..9).map { "127.0.4.$it" } + "8.8.8.8")
+            // The strip comes first, so the lamp's own answer has to be told apart by its key.
+            val found = lan.search(linkedMapOf(smart[1].id to smart[1], smart[0].id to smart[0], "gone00001111" to null).mapValues { (_, d) -> TuyaLan.Wanted((d?.key ?: "x".repeat(16)).toByteArray(), listOf(1)) })
+            assertEquals(mapOf(smart[0].id to "127.0.4.1 3.3", smart[1].id to "127.0.4.2 3.4"), found.mapValues { "${it.value.at.hostAddress} ${it.value.version}" })
+            val h = House(Store(dir), TestVault(), testWiz(emptyList()), cloud = TuyaCloud(cloud.roots.map { it.toHttpUrl() }), tuya = lan) { time }
+            assertEquals("0", h.setTuya(FakeTuyaCloud.ID, FakeTuyaCloud.SECRET).s("lost"))
+        } finally { stranger.close() }
+    }
+
     /** Made with TinyTuya, so both sides of a mistake can't agree with each other. */
     @Test fun `messages match another implementation`() {
         fun hex(b: ByteArray) = b.joinToString("") { "%02x".format(it) }

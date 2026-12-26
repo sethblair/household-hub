@@ -73,6 +73,52 @@ class TuyaLan(
         heard
     }
 
+    /** A device to look for: its key and the numbers of its values. */
+    class Wanted(val key: ByteArray, val points: Collection<Int>)
+
+    /** For routers that don't pass announcements on: tries every home address, and each key where a Smart Life device answers. */
+    fun search(wanted: Map<String, Wanted>, limitMs: Long = 100_000): Map<String, Place> {
+        val end = System.nanoTime() + limitMs * 1_000_000
+        val found = java.util.concurrent.ConcurrentHashMap<String, Place>()
+        fun open() = System.nanoTime() < end && found.size < wanted.size
+        fun <T> together(all: Collection<T>, threads: Int, each: (T) -> Unit) {
+            val pool = java.util.concurrent.Executors.newFixedThreadPool(threads) { r -> Thread(r).apply { isDaemon = true } }
+            all.forEach { pool.execute { if (open()) runCatching { each(it) } } }
+            pool.shutdown(); pool.awaitTermination(limitMs, java.util.concurrent.TimeUnit.MILLISECONDS)
+        }
+        val tried = java.util.concurrent.ConcurrentHashMap.newKeySet<InetAddress>()
+        // A second round, because a device can miss the first try while its radio sleeps.
+        for (round in 1..2) {
+            val here = java.util.concurrent.ConcurrentLinkedQueue<InetAddress>()
+            together(everyone().filter { atHome(it) && it !in tried }, 64) { to -> Socket().use { it.connect(InetSocketAddress(to, port), 1000) }; here += to }
+            tried += here
+            together(here, 16) { to -> whose(to, wanted.filterKeys { !found.containsKey(it) }) { open() }?.let { (id, place) -> found[id] = place } }
+        }
+        return found
+    }
+
+    private fun whose(at: InetAddress, wanted: Map<String, Wanted>, open: () -> Boolean): Pair<String, Place>? {
+        Thread.sleep(200) // most take one connection at a time, so the last one has to be over
+        fun speaks(id: String, w: Wanted, version: String): Pair<String, Place>? {
+            val place = Place(at, version)
+            repeat(2) {
+                try { read(place, id, w.key, w.points, QUICK_MS); return id to place }
+                catch (_: java.net.ConnectException) { Thread.sleep(400) } catch (_: IOException) { return null }
+            }
+            return null
+        }
+        // Up to version 3.3 a device answers a stranger too, locked with its own key. That tells whose it is at once.
+        val (id, w) = wanted.entries.firstOrNull() ?: return null
+        val answer = runCatching { Link(Place(at, "3.3"), w.key, QUICK_MS).use { it.ask(id); it.locked() } }.getOrNull()
+        if (answer != null) wanted.entries.firstOrNull { (_, x) -> runCatching { String(ecb(false, x.key, answer)) }.getOrNull()?.let { it.startsWith("{") || "unvalid" in it } == true }
+            ?.let { (id, x) -> Thread.sleep(200); speaks(id, x, "3.3")?.let { return it } }
+        for (version in if (answer != null) listOf("3.3") else listOf("3.4", "3.5", "3.3")) for ((id, w) in wanted) {
+            if (!open()) return null
+            speaks(id, w, version)?.let { return it }
+        }
+        return null
+    }
+
     /** Tries an address that a person typed. Returns the version that the device speaks with this key, or null. */
     fun at(typed: String, id: String, key: ByteArray, points: Collection<Int>): Place? {
         val parts = typed.trim().split('.').map { it.toIntOrNull()?.takeIf { n -> n in 0..255 } ?: return null }
@@ -83,11 +129,10 @@ class TuyaLan(
     }
 
     /** The device's present values by number. */
-    fun read(place: Place, id: String, key: ByteArray, points: Collection<Int>): Map<Int, JsonPrimitive> = Link(place, key).use { l ->
+    fun read(place: Place, id: String, key: ByteArray, points: Collection<Int>, waitMs: Int = patienceMs): Map<Int, JsonPrimitive> = Link(place, key, waitMs).use { l ->
         val t = System.currentTimeMillis() / 1000
-        val who = buildJsonObject { put("gwId", id); put("devId", id); put("uid", id); put("t", t.toString()) }
         fun list() = l.send(CONTROL_NEW, buildJsonObject { put("devId", id); put("uid", id); put("t", t.toString()); putJsonObject("dps") { points.forEach { put(it.toString(), JsonNull) } } })
-        when { l.modern -> l.send(QUERY_NEW, JsonObject(emptyMap())); place.version == "3.2" -> list(); else -> l.send(QUERY, who) }
+        when { l.modern -> l.send(QUERY_NEW, JsonObject(emptyMap())); place.version == "3.2" -> list(); else -> l.ask(id) }
         var listed = false
         var found: Map<Int, JsonPrimitive>? = null
         while (found == null) {
@@ -119,13 +164,13 @@ class TuyaLan(
     }
 
     /** One short conversation with a device. Most accept only one at a time, so it is never kept open. */
-    private inner class Link(private val place: Place, private val key: ByteArray) : AutoCloseable {
+    private inner class Link(private val place: Place, private val key: ByteArray, waitMs: Int = patienceMs) : AutoCloseable {
         val modern = place.version == "3.4" || place.version == "3.5"
         private val newest = place.version == "3.5"
         private val head = place.version.toByteArray() + ByteArray(12)
         private val socket = Socket()
         private val input: DataInputStream
-        private val end = System.nanoTime() + patienceMs * 2_000_000L
+        private val end = System.nanoTime() + waitMs * 2_000_000L
         private var session = key
         private var count = 1
 
@@ -133,8 +178,8 @@ class TuyaLan(
             if (!atHome(place.at) || key.size != 16) throw IOException("not a home device")
             try {
                 socket.tcpNoDelay = true
-                socket.connect(InetSocketAddress(place.at, port), patienceMs)
-                socket.soTimeout = patienceMs
+                socket.connect(InetSocketAddress(place.at, port), waitMs)
+                socket.soTimeout = waitMs
                 input = DataInputStream(socket.getInputStream().buffered())
                 if (modern) agree()
             } catch (e: Exception) { socket.close(); throw e }
@@ -151,6 +196,17 @@ class TuyaLan(
             write(5, hmac(key, theirs))
             val both = ByteArray(16) { (mine[it].toInt() xor theirs[it].toInt()).toByte() }
             session = if (newest) gcm(true, key, mine.copyOf(12), both, null).copyOf(16) else ecb(true, key, both, pad = false)
+        }
+
+        fun ask(id: String) = send(QUERY, buildJsonObject { put("gwId", id); put("devId", id); put("uid", id); put("t", (System.currentTimeMillis() / 1000).toString()) })
+
+        /** The first answer that says something, still locked. */
+        fun locked(): ByteArray {
+            while (true) {
+                val body = codeless(readRaw().second).second
+                val inside = if (body.size >= 15 && body[0] == '3'.code.toByte() && body[1] == '.'.code.toByte()) body.copyOfRange(15, body.size) else body
+                if (inside.isNotEmpty()) return inside
+            }
         }
 
         fun send(command: Int, body: JsonObject) {
@@ -227,6 +283,8 @@ class TuyaLan(
         private const val QUERY_NEW = 16
         private const val ASK_EVERYONE = 37
         private const val MAX = 8192
+        /** For trying many keys one after another. */
+        private const val QUICK_MS = 1200
         /** The same for every device. It only covers announcements, which hold no secrets. */
         private val shared = MessageDigest.getInstance("MD5").digest("yGAdlopoPVldABfn".toByteArray())
         private val hello get() = pack6699(0, ASK_EVERYONE, """{"from":"app","ip":"0.0.0.0"}""".toByteArray(), shared)

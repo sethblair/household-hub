@@ -22,6 +22,7 @@
 .k-house .hs-g{flex:1;grid-template-columns:repeat(var(--n),minmax(0,1fr));grid-auto-rows:minmax(0,1fr)}.k-house .hs-t{height:auto}.k-house .hs-m{padding:10px 14px}.k-house .hs-m>svg.i{width:26px;height:26px}.k-house .hs-n b{font-size:16px}.k-house .hs-o{top:0;right:0}
 .hs-b{background:#ffe08a}
 /* device sheet */
+.hs-v{display:flex;width:100%;min-height:58px;align-items:center;gap:14px;text-align:left;font-size:18px;border-bottom:1px solid var(--line)}.hs-v span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}.hs-v svg.i{flex:none}.hs-v svg:last-child{color:var(--dim)}.hs-v[aria-pressed=true] svg:last-child{color:var(--ink);fill:currentColor}
 #sheet h3{font-size:14px;font-weight:400;color:var(--dim);margin:24px 0 10px}
 .hs-w{display:flex;margin-top:20px}.hs-w .btn{flex:1;justify-content:center}
 #sheet label b{float:right;color:var(--ink);font-size:18px}

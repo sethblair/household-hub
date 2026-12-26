@@ -43,6 +43,10 @@ let out = ''; hub.stdout.on('data', d => out += d); hub.stderr.on('data', d => /
   await p.evaluate(() => hsSheet(houseSource.list().find(d => d.name === 'Power strip 1').id)); await p.click('text=Enter its address'); await p.fill('#hs-at', '127.0.4.2'); await p.click('#hsaf button'); await said('Found it'); await p.evaluate(() => closeSheet());
   await until(async () => (await named('Power strip 1')).on === 1, 'strip read', 15000); await p.evaluate(() => HS_ACT.toggle(houseSource.list().find(d => d.name === 'Desk lamp').id)); await until(async () => (await named('Desk lamp')).on === 1, 'lamp on'); console.log('ok smart life');
 
+  await p.click('.hs-r [data-id="*"]'); await p.waitForSelector('text=Nothing here yet'); await p.click('text=Choose devices'); await p.click('.hs-v >> text=Desk lamp'); await p.click('.hs-v >> text=Coffee plug'); await until(async () => (await named('Desk lamp')).fav === 1 && (await named('Coffee plug')).fav === 1, 'favorites kept'); await shot('pick'); await p.evaluate(() => closeSheet()); await p.waitForSelector('#sheet', { state: 'hidden' });
+  assert(!(await p.textContent('.hs-t:has-text("Desk lamp")')).includes('Not found'), 'a found device stops saying it is lost');
+  assert.deepEqual((await p.locator('.hs-d .hs-n b').allTextContents()).sort(), ['Coffee plug', 'Desk lamp']); await shot('favorites'); await p.click('.hs-r [data-id="Whole house"]'); console.log('ok favorites');
+
   hub.stdin.write('silent 2\n'); await until(async () => (await named('Wiz light 2')).off === 1, 'gone', 30000); await until(async () => (await devices()).find(d => d.name === 'Wiz light 2').off, 'shown gone'); await shot('gone');
   hub.stdin.write('talk 2\n'); await until(async () => (await named('Wiz light 2')).off === 0, 'back', 15000); console.log('ok lost and found');
   await p.click('[data-hs="alloff"]'); await until(async () => (await hubSays()).filter(d => d.kind === 'light').every(d => !d.on), 'all off'); assert.equal((await named('Coffee plug')).on, 1, 'plugs stay on'); await p.click('#toast button'); await until(async () => (await named('Wiz light 5')).on === 1, 'undo'); console.log('ok all off and undo');

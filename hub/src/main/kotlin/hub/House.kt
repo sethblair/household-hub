@@ -35,10 +35,13 @@ class House(private val store: Store, private val vault: Vault?, private val wiz
     private val reading = Any()
     private var wizAt = 0L
     private var lookedAt = 0L
+    /** Devices take one connection at a time, so two searches would get in each other's way. */
+    private val tuyaSearch = Any()
     private val tuyaBusy = java.util.concurrent.atomic.AtomicBoolean()
     private val tuyaLines = java.util.concurrent.ConcurrentHashMap<String, Any>()
     @Volatile private var tuyaAt = 0L
     @Volatile private var tuyaLookedAt = 0L
+    @Volatile private var tuyaSearchedAt = 0L
 
     @Synchronized private fun all() = gadgets
     @Synchronized private fun state(id: String) = live[id] ?: Live()
@@ -126,7 +129,7 @@ class House(private val store: Store, private val vault: Vault?, private val wiz
                     }
                 }
                 pool.shutdown(); pool.awaitTermination(1, java.util.concurrent.TimeUnit.MINUTES)
-                if (start - tuyaLookedAt > TUYA_LOOK_AGAIN && mine.any { it.at.isEmpty() || state(it.id).misses >= MISSES }) findTuya()
+                if (start - tuyaLookedAt > TUYA_LOOK_AGAIN && mine.any { it.at.isEmpty() || state(it.id).misses >= MISSES }) findTuya(everywhere = start - tuyaSearchedAt > TUYA_SEARCH_AGAIN)
             } catch (_: Exception) { } finally { tuyaBusy.set(false) }
         }.apply { isDaemon = true; name = "smart-life" }.start()
     }
@@ -135,13 +138,20 @@ class House(private val store: Store, private val vault: Vault?, private val wiz
     private fun place(g: Gadget) = TuyaLan.Place(InetAddress.getByName(g.at.substringBefore('|')), g.at.substringAfter('|'))
     private fun tuyaKeys(): Map<String, ByteArray> = store.local("key-$TUYA")?.mapNotNull { (id, k) -> runCatching { id to vault!!.unlock(Base64.getDecoder().decode(k.jsonPrimitive.content)) }.getOrNull() }?.toMap().orEmpty()
 
-    /** Listens for Smart Life devices on the home Wi-Fi. Returns how many are still missing. */
-    fun findTuya(): Int {
+    /** Listens for Smart Life devices on the home Wi-Fi, then tries each address for the rest. Returns how many are still missing. */
+    fun findTuya(everywhere: Boolean = true): Int = synchronized(tuyaSearch) {
         val mine = all().filter { it.tuya != null }
         if (mine.isEmpty()) throw Problem("Add the Tuya details first.")
         tuyaLookedAt = now()
-        placed(tuya.find(mine.map { it.tuya!!.device }.toSet()))
-        return all().filter { it.tuya != null && it.at.isEmpty() }.distinctBy { it.tuya!!.device }.size
+        val heard = tuya.find(mine.map { it.tuya!!.device }.toSet())
+        placed(heard)
+        val keys = tuyaKeys()
+        val silent = mine.groupBy { it.tuya!!.device }.filter { (d, parts) -> d !in heard && d in keys && (parts[0].at.isEmpty() || state(parts[0].id).misses >= MISSES) }
+        if (everywhere && silent.isNotEmpty()) {
+            tuyaSearchedAt = now()
+            placed(tuya.search(silent.mapValues { (d, parts) -> TuyaLan.Wanted(keys.getValue(d), parts.flatMap { it.tuya!!.all }) }))
+        }
+        all().filter { it.tuya != null && it.at.isEmpty() }.distinctBy { it.tuya!!.device }.size
     }
 
     private fun placed(found: Map<String, TuyaLan.Place>) {
@@ -298,6 +308,7 @@ class House(private val store: Store, private val vault: Vault?, private val wiz
         const val NEW = "New devices"
         private const val TUYA_EVERY = 6000L
         private const val TUYA_LOOK_AGAIN = 600_000L
+        private const val TUYA_SEARCH_AGAIN = 3_600_000L
         private val TUYA_ID = Regex("[0-9a-zA-Z]{12,40}")
         private val TUYA_SECRET = Regex("[0-9a-zA-Z]{32}")
         private const val FILE = "house"
