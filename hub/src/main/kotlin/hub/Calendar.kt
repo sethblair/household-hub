@@ -75,7 +75,7 @@ class CalendarSync(
 
     private fun run() {
         try { sync(); tries = 0 } catch (e: SignInRefused) { problem = e.message } catch (e: Exception) {
-            problem = "The calendar could not be reached. Changes are kept here and sent later."
+            problem = UNREACHED
             poke(minOf(300_000L, 10_000L shl minOf(5, tries++)))
             return
         }
@@ -121,6 +121,18 @@ class CalendarSync(
             if (store.put("events", rev, JsonArray(all.map { JsonObject(it - "loc") })) is PutResult.Saved) break
         }
         syncOrLater()
+    }
+
+    /** Whether a calendar is connected and when it last answered. Asks nobody, so screens can call it freely. */
+    @Synchronized fun brief(): JsonObject = buildJsonObject { put("connected", state()["id"] != null); put("synced", synced); put("problem", problem) }
+
+    /** Someone tapped refresh. Looks at the calendar now, and says how it went. */
+    @Synchronized fun refresh(): JsonObject {
+        if (now() - synced >= SOON_MS || problem != null) {
+            port.refresh()
+            try { sync() } catch (e: SignInRefused) { problem = e.message } catch (e: Exception) { problem = UNREACHED; poke(10_000) }
+        }
+        return brief()
     }
 
     private fun syncOrLater() = try { sync() } catch (e: IOException) { problem = e.message; poke(5000) }
@@ -276,6 +288,8 @@ class CalendarSync(
         private const val LONG_NOTES = 4000
         private const val SHORT_NOTES = 500
         const val UNDO_MS = 20_000L
+        private const val SOON_MS = 3000L // several taps in a row are one
+        private const val UNREACHED = "The calendar could not be reached. Changes are kept here and sent later."
         private const val OWN = "@household-hub"
         private val TAG = listOf("w", "c", "out")
         private val OWN_ID = Regex("[a-z0-9]{4,24}")

@@ -102,6 +102,15 @@ class CalDavTest {
         assertFalse("/7/calendars/home/a.ics" in files); assertEquals(2, files.size)
     }
 
+    @Test fun `a tap on refresh asks Apple at once and says how it went`() {
+        assertEquals("false", sync.brief().s("connected")); connect(); clock += 5000
+        ev("c", "From phone", "20261230T090000", "20261230T100000"); sync.sync(); assertFalse("From phone" in titles())
+        clock += 5000; val r = sync.refresh(); assertTrue("From phone" in titles()); assertEquals("$clock", r.s("synced")); assertEquals("true", r.s("connected"))
+        asked.clear(); sync.refresh(); assertEquals(0, asked.size)
+        clock += 5000; fail = 1; assertTrue("could not be reached" in sync.refresh().s("problem")!!); assertTrue("From phone" in titles())
+        assertNull(sync.refresh()["problem"]!!.jsonPrimitive.contentOrNull)
+    }
+
     @Test fun `an edit made while the server is away is kept and sent later`() {
         ev("a", "Dentist", "20261229T090000", "20261229T100000"); connect(); later()
         edit("Dentist", "s" to JsonPrimitive(570)); fail = 1; assertFailsWith<TryLater> { sync.sync() }

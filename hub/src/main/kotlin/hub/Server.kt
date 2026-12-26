@@ -175,6 +175,11 @@ class Hub(private val store: Store, private val web: (String) -> ByteArray?, val
                 val here = Network.thisDevice(call.request.origin.remoteAddress)
                 call.send(withContext(Dispatchers.IO) { JsonObject(c.status() + ("supported" to JsonPrimitive(true)) + ("local_device" to JsonPrimitive(here))) })
             }
+            get("/api/calendar/state") { call.send(calendar?.let { c -> withContext(Dispatchers.IO) { c.brief() } } ?: buildJsonObject { put("connected", false) }) }
+            post("/api/calendar/refresh") {
+                val c = calendar ?: return@post call.fail(HttpStatusCode.NotFound, "no calendar here")
+                call.send(withContext(Dispatchers.IO) { c.refresh() })
+            }
             put("/api/calendar") {
                 val c = calendar ?: return@put call.fail(HttpStatusCode.NotFound, "no calendar here")
                 val b = call.json()

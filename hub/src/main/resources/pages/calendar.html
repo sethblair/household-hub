@@ -18,6 +18,7 @@ ol{color:var(--mut);margin:0 0 20px;padding-left:1.3em}ol li{display:list-item;b
 </style></head><body><main>
 <p><a href="/">Back to home</a></p><h1>Calendar</h1>
 <p id="now">Checking the calendar…</p>
+<p id="rf" hidden><button class="q" id="r">Refresh now</button></p>
 <form id="in" hidden>
 <ol><li>On your phone or computer, sign in at account.apple.com. Under Sign-In and Security, choose App-Specific Passwords and make one named “Tablet”.</li><li>Type it here. It is locked on this tablet and sent only to Apple. You can cancel it at Apple at any time.</li></ol>
 <label for="nm">Apple Account email</label><input id="nm" type="email" required autocomplete="off" autocapitalize="none">
@@ -38,13 +39,14 @@ async function show(){const s=await(await call('/api/calendar','GET')).json(),cs
 const here=s.supported&&!s.allowed&&s.local_device;
 $('now').textContent=!s.supported?'This hub has no calendar connection.':!s.allowed?(here?'Connect your iCloud account, then choose the one household calendar.':'Open this page on the tablet itself to connect iCloud.'):on?`Connected to ${on.name}. Last checked ${s.synced?new Date(s.synced).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}):'just now'}.`:cs.length?'Choose the household calendar.':'No calendars were found.';
 $('in').hidden=!here;$('pick').hidden=!cs.length;$('out').hidden=!s.allowed;
-$('old').hidden=!s.local;$('ot').textContent=`${plural(s.local)} added here before the calendar was connected. So far only this app shows ${s.local===1?'it':'them'}.`;say(s.problem);
+$('rf').hidden=!on;$('old').hidden=!s.local;$('ot').textContent=`${plural(s.local)} added here before the calendar was connected. So far only this app shows ${s.local===1?'it':'them'}.`;say(s.problem);
 $('l').replaceChildren(...cs.map(c=>{const li=document.createElement('li'),t=document.createElement('div'),m=document.createElement('small'),b=document.createElement('button'),me=c.id===s.chosen;
 t.textContent=c.name;m.textContent=c.account+(c.writable?'':', view only');t.append(m);b.className='q';b.textContent=me?'Disconnect':'Choose';b.setAttribute('aria-label',b.textContent+' '+c.name);
 b.onclick=()=>{b.disabled=true;act(()=>call('/api/calendar','PUT',{id:me?null:c.id}))};li.append(t,b);return li}))}
 const act=async f=>{try{await f();await show()}catch(x){await show().catch(()=>{});say(x.message)}};
 $('in').onsubmit=async ev=>{ev.preventDefault();const b=ev.submitter;b.disabled=true;say('Connecting to iCloud…');await act(async()=>{await call('/api/calendar/account','POST',{name:$('nm').value.trim(),password:$('pw').value.trim().toLowerCase()});$('in').reset()});b.disabled=false};
 $('so').onclick=()=>{const b=$('so');if(b.dataset.sure){delete b.dataset.sure;b.textContent='Sign out of iCloud';act(()=>call('/api/calendar/account','DELETE'))}else{b.dataset.sure=1;b.textContent='Tap again to sign out'}};$('up').onclick=()=>act(()=>call('/api/calendar/upload','POST',{}));
+$('r').onclick=async()=>{const b=$('r');b.disabled=true;b.textContent='Refreshing…';await act(()=>call('/api/calendar/refresh','POST',{}));b.disabled=false;b.textContent='Refresh now'};
 show().catch(x=>say(x.message));document.addEventListener('visibilitychange',()=>{if(!document.hidden)show().catch(()=>{})});
 </script>
 </main></body></html>

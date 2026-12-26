@@ -90,6 +90,10 @@ if(typeof SECS!=='undefined'){SECS.splice(-1,0,['hub','Screens and backup','hous
 PAGE.hub=()=>sRow('Calendar','Choose the one household calendar to show','<button class="btn" onclick="location.href=\'/calendar\'">Open</button>')+sRow('Connected screens','Add a phone or computer, or remove one','<button class="btn" onclick="location.href=\'/devices\'">Manage</button>')+sRow('Backup','One file, locked with a password','<button class="btn q" onclick="location.href=\'/devices#b\'">Open</button>')+sRow('App version','See what this tablet runs, and update it','<button class="btn q" onclick="location.href=\'/update\'">Open</button>')+'<p class="dim">Events, reminders, notes and tags are shared by every connected screen. Theme, screensaver, volume and home layout belong to this screen only.</p>'}
 // The wall tablet says once when a new version is ready.
 if(window.TabletScreen){let told;const look=async()=>{try{const u=await(await fetch('/api/update')).json();if(u.ready&&u.ready!==told&&!u.installing&&!u.overnight){told=u.ready;toast(`Version ${u.ready} is ready`,'See it',()=>location.href='/update')}}catch{}};setTimeout(look,20000);setInterval(look,36e5)}
+// For the calendar screen: when the household calendar last answered, and a way to ask it now.
+// Both give {connected, synced, problem}: `synced` is a time in ms, or 0 before the first answer.
+HUB.calendar={state:()=>ask('state'),refresh:async()=>{const r=await ask('refresh',{method:'POST',headers:head,body:'{}'});soon(0);return r}};
+async function ask(what,o){const r=await fetch('/api/calendar/'+what,o);if(r.status===401)location.replace('/pair');if(!r.ok)throw Error('The hub did not answer. Try again.');return r.json()}
 let es;const listen=()=>{es?.close();es=new EventSource('/api/changes');es.onmessage=()=>soon(50);es.onerror=()=>soon(2000)};
 listen();addEventListener('online',listen);document.addEventListener('visibilitychange',()=>{if(!document.hidden)soon(50)});
 })();
