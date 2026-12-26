@@ -1,8 +1,8 @@
 {
- "code": 16,
- "name": "0.16",
- "file": "v0.16/household-0.16.apk",
- "sha256": "7d75e2d786776797441746b33ad4f090271b4289d0df545e4fa5075339b8e96f",
- "size": 11372151,
- "notes": "Finds Wiz devices on wider home networks. Adds a Change Wi-Fi button in House. A calm starting screen replaces the page not found flash."
+ "code": 17,
+ "name": "0.17",
+ "file": "v0.17/household-0.17.apk",
+ "sha256": "fd0c1c87492b8b5830cbcb0ca244c6e6f8d268a88ce45184f1030d35ba1b075c",
+ "size": 11384439,
+ "notes": "Faster screens. A refresh button for the calendar. US holidays. Clearer small events. The home calendar follows the time."
 }
