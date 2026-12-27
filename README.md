@@ -42,12 +42,17 @@ Apple offers no web service for these, so a Mac signed in to the household's App
 - Notes are shown only. The hub cuts them down to plain formatting, without pictures or attributes. Locked notes are left out.
 - Photos are the newest 500, made smaller, without location. Files stay on the hub and are not in backups.
 
+## Routines
+
+A routine sets several lights and plugs at once: at a time, around sunrise or sunset, or when someone taps Run. `/routines` works in any paired browser and on the tablet. The hub runs them itself (`Routines.kt`), so no screen has to be open. A device that fails gets one more try, and the page says which one did not respond. A time missed by more than ten minutes, such as during a power cut, is skipped. Sun times are calculated on the hub from the town chosen on the weather screen. Routines stay on the hub with the devices and are not in backups.
+
 ## Test
 
     gradle :hub:test
     node --test test/merge.test.cjs
     node test/browsers.cjs      # needs Playwright
     node test/mac.cjs           # needs Playwright
+    node test/routines.cjs      # needs Playwright, takes up to two minutes
 
 ## Security
 

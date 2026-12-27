@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Routines</title><link rel="stylesheet" href="/font.css">
+<style>
+:root{color-scheme:light dark;--ground:light-dark(#e9e9e5,#08090b);--bg:light-dark(#fff,#17191c);--ink:light-dark(#111316,#f4f4f1);--dim:light-dark(#5a5f66,#a9adb3);--line:light-dark(#e2e2de,#2c2e33);--soft:light-dark(#f2f2ee,#23262b);--err:light-dark(#b01f37,#ff9aa8)}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}html,body{height:100%}
+#side,#main{border-radius:22px}
+body{margin:0;padding:10px;gap:10px;background:var(--ground);color:var(--ink);font:400 17px/1.45 "Schibsted Grotesk",system-ui,sans-serif;display:grid;grid-template:minmax(0,1fr)/minmax(270px,340px) minmax(0,1fr)}
+button,input,select{font:inherit;color:inherit}button{background:none;border:0;padding:0;cursor:pointer;text-align:left;touch-action:manipulation}:focus-visible{outline:3px solid #ff5a36;outline-offset:2px}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(30px,3.6vw,44px);line-height:1.05;letter-spacing:-.025em}h2{font-size:22px;letter-spacing:-.015em}h3{font-size:16px}.dim{color:var(--dim)}
+.b{min-height:46px;padding:0 18px;border-radius:23px;background:var(--ink);color:var(--bg);font-weight:600;white-space:nowrap}.b.q{background:var(--soft);color:var(--ink)}.b:disabled{opacity:.45;cursor:default}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+/* list */
+#side{background:#ffe08a;color:#111316;overflow:auto;display:flex;flex-direction:column;padding:18px 0 0}#side>a{color:inherit;padding:8px 28px;font-weight:600}#side h1{padding:6px 28px 18px}
+#list{flex:1;padding:0 10px}.r{border-radius:16px;display:grid;grid-template-columns:1fr auto;align-items:center}.r[aria-current]{background:var(--bg);color:var(--ink)}
+.r .o{min-height:72px;padding:10px 4px 10px 18px;width:100%}.r b,.r small{display:block}.r b{font-size:20px;line-height:1.2;overflow-wrap:anywhere}.r small{font-size:15px;opacity:.78}.r small.bad{opacity:1;font-weight:600}
+.r .go{min-height:46px;margin-right:12px;padding:0 16px;border-radius:23px;font-weight:600;background:#111316;color:#fff}.r .go:disabled{opacity:.5}.r[aria-current] .go{background:var(--ink);color:var(--bg)}
+#new{min-height:58px;margin:10px;border-radius:16px;padding:0 18px;background:#111316;color:#fff;font-weight:600;font-size:18px;flex:none}
+/* editor */
+#main{overflow:auto;background:var(--bg);padding:26px clamp(20px,4vw,56px) 0}#main>*{max-width:860px}
+#name{width:100%;font-size:clamp(28px,3.4vw,42px);font-weight:700;letter-spacing:-.025em;border:0;border-bottom:3px solid var(--ink);background:none;padding:2px 0 8px;border-radius:0;outline-offset:6px}#name::placeholder{color:var(--dim);opacity:.7}
+section{margin-top:34px}section>h2{margin-bottom:12px}
+.seg{display:inline-flex;flex-wrap:wrap;background:var(--soft);border-radius:23px}.seg button{min-height:46px;padding:0 18px;border-radius:23px;font-weight:600;white-space:nowrap}.seg [aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.when{margin-top:16px;gap:14px 20px}.when input{min-height:46px;padding:0 14px;border:0;border-radius:23px;background:var(--soft);font-weight:600}
+.shift{display:flex;align-items:center;background:var(--soft);border-radius:23px;font-weight:600}.shift button{width:46px;height:46px;font-size:24px;text-align:center}.shift button:disabled{opacity:.3}.shift span{min-width:12.5em;text-align:center}
+.pick{flex:1 1 100%;max-width:560px;padding:10px;border-radius:18px;background:var(--soft);display:grid;gap:10px}.pick>div{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}.pick button{min-height:46px;border-radius:12px;background:var(--bg);text-align:center;font-weight:600}.pick .ap{grid-template-columns:repeat(4,1fr)}.pick [aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.days{display:flex;gap:6px}.days button{width:46px;height:46px;border-radius:50%;background:var(--soft);text-align:center;font-weight:600}.days [aria-pressed=true]{background:var(--ink);color:var(--bg)}
+#sum{margin-top:14px}
+.room{display:flex;align-items:center;gap:10px;margin:24px 0 2px;flex-wrap:wrap}.room h3{flex:1;font-size:18px}.room button{min-height:46px;padding:0 10px;font-weight:600;text-decoration:underline;text-underline-offset:4px}
+.d{border-top:1px solid var(--line);padding:9px 0}.d>.row{justify-content:space-between}.d .n{flex:1 1 160px;font-weight:600;overflow-wrap:anywhere}.d .n small{display:block;font-weight:400;color:var(--dim);font-size:14px}
+.look{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;padding:12px 0 8px}.look label{display:flex;align-items:center;gap:12px;flex:1 1 240px;font-weight:600}.look input{flex:1;height:46px;accent-color:var(--ink);margin:0}.look output{width:3.2em;font-variant-numeric:tabular-nums}
+.sw{display:flex;flex-wrap:wrap}.sw button{width:46px;height:46px;display:grid;place-items:center}.sw i{width:32px;height:32px;border-radius:50%;background:var(--c);box-shadow:inset 0 0 0 1px #0003}.sw [aria-pressed=true] i{outline:3px solid var(--ink);outline-offset:3px}
+#bar{position:sticky;bottom:0;background:var(--bg);border-top:1px solid var(--line);margin-top:34px;padding:14px 0 18px;display:flex;flex-wrap:wrap;gap:10px;align-items:center}#say{flex:1 1 200px;font-weight:600}#say.err{color:var(--err)}
+.start{display:grid;gap:10px;margin-top:22px}.start button{border-radius:16px;background:var(--soft);min-height:82px;padding:14px 20px}.start b{display:block;font-size:20px}
+.back{display:none}
+@media(max-width:820px){body{display:block;height:auto;min-height:100%}#side,#main{min-height:calc(100vh - 20px);overflow:visible}.seg button{padding:0 14px}#main .seg:has([data-at]){display:flex;flex-wrap:nowrap}[data-at]{flex:auto;padding:0 6px!important;text-align:center!important;font-size:16px}body.ed #side,body:not(.ed) #main{display:none}.back{display:inline-flex;align-items:center;min-height:46px;margin-bottom:8px;font-weight:600;text-decoration:underline;text-underline-offset:4px}.days{gap:3px}.days button{width:42px}}
+</style></head><body>
+<nav id="side" aria-label="Routines"><a href="/">Back to home</a><h1>Routines</h1><div id="list"></div><button id="new">New routine</button></nav>
+<main id="main"></main>
+<script>
+// The tablet app says how tall its keyboard is.
+window.tabletKeyboard=h=>{document.body.style.paddingBottom=h+'px';if(h)requestAnimationFrame(()=>document.activeElement?.scrollIntoView({block:'center'}))};
+try{const t=JSON.parse(localStorage.getItem('tablet-home-v1')).theme;if(t==='light'||t==='dark')document.documentElement.style.colorScheme=t}catch{}
+const $=(s,e=document)=>e.querySelector(s),$$=(s,e=document)=>[...e.querySelectorAll(s)],esc=s=>String(s).replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
+const DAYS=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'],ALL=[1,2,3,4,5,6,7];
+const WHITES=[[2200,'Candle','#ffb347'],[2700,'Warm','#ffc968'],[4000,'Neutral','#ffe6b3'],[6500,'Daylight','#d9e8ff']],COLORS=[['#ff3b30','Red'],['#ff8a3d','Orange'],['#ffcf33','Yellow'],['#4fc36b','Green'],['#2ec4c6','Teal'],['#2f6bff','Blue'],['#7a3cff','Violet'],['#ff5fa2','Pink']];
+// R = what the hub said last, D = its devices, E = the routine being edited, was = E as it was when opened.
+let R=null,D=[],E=null,was='',leave=0,sure=0,saving=false;
+async function api(path,method='GET',body){let r;try{r=await fetch(path,{method,headers:{'X-Hub':'1','Content-Type':'application/json'},body:body&&JSON.stringify(body)})}catch{throw Error('The tablet did not answer. Check that it is on.')}
+if(r.status===401){location.replace('/pair');throw Error('')}const j=await r.json().catch(()=>({}));if(!r.ok)throw Error(j.error||'The tablet could not do that.');return j}
+const clock=t=>new Date(t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit',timeZone:R.zone}),dayOf=t=>new Date(t).toLocaleDateString('en-CA',{timeZone:R.zone});
+const when=t=>{const d=dayOf(t),n=dayOf(Date.now()),m=dayOf(Date.now()+864e5);return(d===n?'today':d===m?'tomorrow':new Date(t).toLocaleDateString([],{weekday:'long',timeZone:R.zone}))+' at '+clock(t)};
+const typed=s=>new Date(`2024-01-01T${s}`).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}),span=m=>m%60?`${m} minutes`:m===60?'1 hour':`${m/60} hours`;
+const shiftText=(n,at)=>n?`${span(Math.abs(n))} ${n<0?'before':'after'} ${at}`:`At ${at}`;
+const daysText=d=>d.length===7?'every day':String(d)==='1,2,3,4,5'?'on weekdays':String(d)==='6,7'?'on weekends':d.length===6?`every day except ${DAYS[ALL.find(x=>!d.includes(x))-1]}`:'on '+d.map(x=>d.length>2?DAYS[x-1].slice(0,3):DAYS[x-1]).join(', ').replace(/, ([^,]*)$/,' and $1');
+const whenText=r=>r.at==='tap'?'When you tap Run':(r.at==='time'?`At ${typed(r.time)}`:shiftText(r.shift,r.at))+' '+daysText(r.days);
+const missed=r=>r.missed.length?`Last time, ${r.missed.length===1?r.missed[0]:`${r.missed.length} devices did not work`}`:'';
+
+/* list */
+function list(){$('#list').innerHTML=R.routines.map(r=>`<div class="r" ${E?.id===r.id?'aria-current="true"':''}><button class="o" data-open="${esc(r.id)}"><b>${esc(r.name)}</b><small>${esc(r.at!=='tap'&&!r.enabled?'Paused':whenText(r))}</small>${missed(r)?`<small class="bad">${esc(missed(r))}</small>`:''}</button><button class="go" data-run="${esc(r.id)}" aria-label="Run ${esc(r.name)} now" ${r.busy?'disabled':''}>${r.busy?'Running':'Run'}</button></div>`).join('')}
+
+/* editor */
+const dirty=()=>E&&JSON.stringify(E)!==was;
+function open(r,fresh){E={id:r.id||null,name:r.name||'',at:r.at||'tap',time:r.time||'22:00',shift:r.shift||0,days:r.days?.length?[...r.days]:[...ALL],enabled:r.enabled??true,steps:(r.steps||[]).map(s=>({...s}))};was=fresh?'':JSON.stringify(E);sure=0;list();edit();$('#main').scrollTop=0;document.body.classList.add('ed');scrollTo(0,0)}
+function close(){E=null;was='';list();welcome();document.body.classList.remove('ed')}
+function sum(){const s=$('#sum');if(!s)return;const q=$('#shift');if(q){q.textContent=shiftText(E.shift,E.at);$$('[data-shift]').forEach(b=>b.disabled=Math.abs(E.shift+ +b.dataset.shift)>180)}const r=R.routines.find(r=>r.id===E.id);
+s.textContent=(E.at==='sunrise'||E.at==='sunset')&&!R.place?'Choose your town on the weather screen first, so the sun’s times are right.':E.at!=='tap'&&!E.days.length?'Choose at least one day.':whenText(E)+'.'+(E.at!=='tap'&&!E.enabled?' Paused for now.':R[E.at]?` Today, ${E.at} is at ${clock(R[E.at])}.`:'')+(r?.next&&!dirty()?` Runs next ${when(r.next)}.`:'')}
+const step=id=>E.steps.find(s=>s.dev===id);
+function row(d){const s=step(d.id),w=s?s.on?'on':'off':'no',can=k=>d.can.includes(k);
+return`<div class="d" data-dev="${esc(d.id)}"><div class="row"><span class="n">${esc(d.name)}${d.gone?'<small>No longer connected</small>':d.lost?'<small>Not found on your Wi-Fi yet</small>':d.off?'<small>Not responding now</small>':''}</span><div class="seg" role="group" aria-label="${esc(d.name)}">${[['no','Leave as is'],['on','On'],['off','Off']].map(([k,t])=>`<button type="button" data-set="${k}" aria-pressed="${k===w}">${t}</button>`).join('')}</div></div>
+${w==='on'&&(can('b')||can('k')||can('c'))?`<div class="look">${can('b')?`<label>Brightness<input type="range" min="1" max="100" value="${s.b??100}" data-b><output>${s.b??100}%</output></label>`:''}<div class="sw">${can('k')?WHITES.filter(([k])=>k>=d.warmest-100&&k<=d.coolest+100).map(([k,n,c])=>`<button type="button" data-k="${k}" style="--c:${c}" aria-label="${n}" title="${n}" aria-pressed="${!s.c&&s.k===k}"><i></i></button>`).join(''):''}${can('c')?COLORS.map(([c,n])=>`<button type="button" data-c="${c}" style="--c:${c}" aria-label="${n}" title="${n}" aria-pressed="${s.c===c}"><i></i></button>`).join(''):''}</div></div>`:''}</div>`}
+// Devices that were in the routine but have since been disconnected stay visible, so they can be taken out.
+const devices=()=>[...D,...E.steps.filter(s=>!D.some(d=>d.id===s.dev)).map(s=>({id:s.dev,name:s.name||'A device',room:'No longer connected',can:[],gone:1}))];
+function edit(){const all=devices(),rooms=[...new Set(all.map(d=>d.room))];
+$('#main').innerHTML=`<button class="back" data-do="back">All routines</button><input id="name" maxlength="40" placeholder="Name, such as Goodnight" aria-label="Name" autocomplete="off" value="${esc(E.name)}">
+<section><h2>When</h2><div class="seg" role="group" aria-label="When">${[['tap','When I tap'],['time','At a time'],['sunrise','Sunrise'],['sunset','Sunset']].map(([k,t])=>`<button type="button" data-at="${k}" aria-pressed="${E.at===k}">${t}</button>`).join('')}</div>
+${E.at==='tap'?'':`<div class="row when">${E.at==='time'?`<input type="time" id="time" aria-label="Time" value="${E.time}" ${window.TabletScreen?'readonly':''}>`:`<div class="shift"><button type="button" data-shift="-15" aria-label="15 minutes earlier">−</button><span id="shift" role="status"></span><button type="button" data-shift="15" aria-label="15 minutes later">+</button></div>`}<div class="days" role="group" aria-label="Days">${DAYS.map((d,i)=>`<button type="button" data-day="${i+1}" aria-label="${d}" aria-pressed="${E.days.includes(i+1)}">${d[0]}</button>`).join('')}</div>${E.at==='time'&&window.TabletScreen?'<div class="pick" id="pick" role="group" aria-label="Time"></div>':''}</div>`}<p id="sum" class="dim"></p></section>
+<section><h2>What happens</h2>${D.length?`<div class="row"><button class="b q" data-do="copy">Copy how the house is now</button><span class="dim">Set the lights how you like them, then copy.</span></div>`:'<p class="dim">Connect your lights and plugs in House first.</p>'}
+${rooms.map(r=>`<div class="room"><h3>${esc(r)}</h3>${r==='No longer connected'?'':`<button data-room="${esc(r)}" data-to="on">All on</button><button data-room="${esc(r)}" data-to="off">All off</button>`}</div>${all.filter(d=>d.room===r).map(row).join('')}`).join('')}</section>
+<div id="bar"><button class="b" data-do="save">Save</button>${E.id?`${E.at==='tap'?'':`<button class="b q" data-do="pause">${E.enabled?'Pause':'Turn back on'}</button>`}<button class="b q" data-do="delete">Delete</button>`:'<button class="b q" data-do="back">Cancel</button>'}<span id="say" role="status"></span></div>`;pick();sum()}
+// The device's own time picker may not open on a wall tablet, so the tablet gets buttons here.
+function pick(){const p=$('#pick');if(!p)return;const[h,m]=E.time.split(':').map(Number),two=n=>String(n).padStart(2,'0'),h24=!new Date().toLocaleTimeString([],{hour:'numeric'}).match(/[ap]m/i),b=(v,t,on)=>`<button type="button" data-t="${v}" aria-pressed="${on}">${t}</button>`,at=(h,m)=>two(h)+':'+two(m),v=(h*60+m);
+p.innerHTML=`<div>${Array.from({length:h24?24:12},(_,i)=>{const x=h24?i:i+(h>=12?12:0);return b(at(x,m),h24?two(i):i||12,x===h)}).join('')}</div><div class="ap">${h24?'':b(at(h%12,m),'AM',h<12)+b(at(h%12+12,m),'PM',h>=12)}${[[-1,'−1 min'],[1,'+1 min']].map(([n,t])=>{const x=(v+n+1440)%1440;return b(at(x/60|0,x%60),t,false)}).join('')}</div><div>${Array.from({length:12},(_,i)=>b(at(h,i*5),':'+two(i*5),m===i*5)).join('')}</div>`}
+function say(t,bad){const s=$('#say');if(s){s.textContent=t;s.className=bad?'err':''}}
+function redraw(id){const d=devices().find(d=>d.id===id),e=$$('.d').find(e=>e.dataset.dev===id);if(d&&e){const f=document.activeElement,a=e.contains(f)&&['set','k','c'].find(k=>k in f.dataset),v=a&&f.dataset[a];e.outerHTML=row(d);if(a)$$('.d').find(e=>e.dataset.dev===id)?.querySelector(`[data-${a}="${v}"]`)?.focus()}say('')}
+function put(d,to){const i=E.steps.findIndex(s=>s.dev===d.id);if(to==='no'){if(i>=0)E.steps.splice(i,1);return}
+const s={dev:d.id,name:d.name,on:to==='on'};if(s.on&&d.can.includes('b'))s.b=E.steps[i]?.b??100;if(s.on&&E.steps[i]?.c)s.c=E.steps[i].c;else if(s.on&&d.can.includes('k'))s.k=E.steps[i]?.k??2700;i>=0?E.steps[i]=s:E.steps.push(s)}
+const light=d=>d.kind==='light',START=[
+['Goodnight','All lights off at 10:30 PM',()=>({name:'Goodnight',at:'time',time:'22:30',steps:D.filter(light).map(d=>({dev:d.id,name:d.name,on:false}))})],
+['Evening lights','At sunset, with the lights you choose',()=>({name:'Evening lights',at:'sunset'})],
+['One tap','Any mix of devices, whenever you tap Run',()=>({at:'tap'})]];
+function welcome(){$('#main').innerHTML=`<h1>${R.routines.length?'Choose a routine':'Let the house do it'}</h1><p class="dim" style="margin-top:10px">A routine sets several lights and plugs at once, at a time you choose or with one tap. The tablet runs it, so this browser can be closed.</p><h2 style="margin-top:34px">Start with</h2><div class="start">${START.map(([a,b],i)=>`<button data-start="${i}"><b>${a}</b><span class="dim">${b}</span></button>`).join('')}</div>`}
+// Leaving with changes takes a second tap, so nothing typed is lost by accident.
+function mayLeave(){if(!dirty()||Date.now()-leave<5000)return true;leave=Date.now();say('Not saved yet. Tap again to leave without saving.',1);return false}
+async function load(){const[r,h]=await Promise.all([api('/api/routines'),api('/api/house')]);R=r;D=h.devices}
+async function run(id){const r=R.routines.find(r=>r.id===id);if(!r||r.busy)return;r.busy=true;list();try{await api(`/api/routines/${id}/run`,'POST',{})}catch(e){note(e.message)}await fresh()}
+function note(t){E?say(t,1):alertBox(t)}
+function alertBox(t){let p=$('#oops');if(!p){p=document.createElement('p');p.id='oops';p.setAttribute('role','alert');p.style.cssText='color:var(--err);font-weight:600;margin-bottom:14px';$('#main').prepend(p)}p.textContent=t}
+async function fresh(){try{await load();list();if(E){sum()}else if(R)$('#oops')?.remove()}catch(e){if(!E&&e.message)alertBox(e.message)}}
+const DO={back(){if(mayLeave())close()},copy(){E.steps=D.filter(d=>!d.off&&!d.lost).map(d=>{const s={dev:d.id,name:d.name,on:!!d.on};if(s.on){if(d.can.includes('b'))s.b=d.b;if(d.c)s.c=d.c;else if(d.can.includes('k'))s.k=d.k}return s});const y=$('#main').scrollTop;edit();$('#main').scrollTop=y;say('Copied. Change anything you like, then save.')},
+async save(b){if(saving)return;saving=true;b.disabled=true;E.name=E.name.trim();const mine=E;try{const{id}=await api('/api/routines'+(E.id?'/'+E.id:''),E.id?'PUT':'POST',E);await load();if(E!==mine)return;const r=R.routines.find(r=>r.id===id);open(r);say('Saved.')}catch(e){say(e.message,1)}finally{saving=false;b.disabled=false}},
+async pause(){const on=!E.enabled;try{await api(`/api/routines/${E.id}/on/${+on}`,'PUT',{});const o=JSON.parse(was);o.enabled=on;was=JSON.stringify(o);E.enabled=on;await fresh();$('[data-do=pause]').textContent=on?'Pause':'Turn back on';say(on?'On again.':'Paused. You can still tap Run.')}catch(e){say(e.message,1)}},
+async delete(b){if(Date.now()-sure>4000){sure=Date.now();b.textContent='Tap again to delete';setTimeout(()=>{if(b.isConnected)b.textContent='Delete'},4000);return}try{await api('/api/routines/'+E.id,'DELETE');E=null;await load();close()}catch(e){say(e.message,1)}}};
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.disabled)return;const q=b.dataset,dev=b.closest('.d')?.dataset.dev;
+if(q.open){if(E?.id!==q.open&&mayLeave())open(R.routines.find(r=>r.id===q.open))}
+else if(q.run)run(q.run);else if(b.id==='new'){if(mayLeave()){open({},0);$('#name').focus()}}
+else if(q.start)open(START[q.start][2](),1);else if(q.do)DO[q.do](b);
+else if(q.at){E.at=q.at;const y=$('#main').scrollTop;edit();$('#main').scrollTop=y;$(`[data-at=${q.at}]`).focus()}
+else if(q.shift){E.shift+=+q.shift;say('');sum()}
+else if(q.t){E.time=$('#time').value=q.t;pick();say('');sum()}
+else if(q.day){const n=+q.day;E.days=E.days.includes(n)?E.days.filter(x=>x!==n):[...E.days,n].sort();b.setAttribute('aria-pressed',E.days.includes(n));sum()}
+else if(q.room!==undefined){D.filter(d=>d.room===q.room).forEach(d=>{put(d,q.to);redraw(d.id)})}
+else if(dev){const s=step(dev);if(q.set)put(devices().find(d=>d.id===dev),q.set);else if(q.k){s.k=+q.k;delete s.c}else if(q.c){s.c=q.c;delete s.k}redraw(dev);sum()}});
+document.addEventListener('input',e=>{const t=e.target;if(t.id==='name')E.name=t.value;else if(t.id==='time'){E.time=t.value;if(t.value)sum()}else if('b'in t.dataset){step(t.closest('.d').dataset.dev).b=+t.value;t.nextElementSibling.textContent=t.value+'%'}else return;if(t.id!=='name')say('')});
+addEventListener('beforeunload',e=>{if(dirty())e.preventDefault()});
+(async()=>{try{await load();list();welcome()}catch(e){R??={routines:[]};alertBox(e.message)}setInterval(()=>{if(!document.hidden&&!saving)fresh()},15000)})();
+</script></body></html>

@@ -42,6 +42,7 @@ class Hub(private val store: Store, private val web: (String) -> ByteArray?, val
     /** Reminders, notes and photos all come from the Mac companion app, chosen there. */
     val reminders = RemindersSync(store, changed = { changes.tryEmit("docs") })
     private val photos = photosDir?.let { Photos(it) }
+    private val routines = house?.let { Routines(store, it) }
 
     init {
         // Data saved by an older version gets the same check.
@@ -49,6 +50,7 @@ class Hub(private val store: Store, private val web: (String) -> ByteArray?, val
     }
 
     fun install(app: Application) {
+        routines?.start()
         app.intercept(ApplicationCallPipeline.Plugins) {
             val res = call.response.headers
             res.append("Content-Security-Policy", CSP)
@@ -89,6 +91,7 @@ class Hub(private val store: Store, private val web: (String) -> ByteArray?, val
             get("/devices") { call.page("devices.html") }
             get("/calendar") { call.page("calendar.html") }
             get("/update") { call.page("update.html") }
+            get("/routines") { call.page("routines.html") }
 
             post("/api/pair") {
                 val b = call.json()
@@ -254,6 +257,7 @@ class Hub(private val store: Store, private val web: (String) -> ByteArray?, val
             }
 
             house(house)
+            routines(routines)
             updates(update)
 
             post("/api/backup") {

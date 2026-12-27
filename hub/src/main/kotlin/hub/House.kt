@@ -45,6 +45,8 @@ class House(private val store: Store, private val vault: Vault?, private val wiz
     @Volatile private var tuyaFoundAt = System.nanoTime()
 
     @Synchronized private fun all() = gadgets
+    /** What each device is called, without asking the devices anything. */
+    fun names(): Map<String, String> = all().associate { it.id to it.name }
     @Synchronized private fun state(id: String) = live[id] ?: Live()
     @Synchronized private fun note(src: String, text: String?) { if (text == null) notes.remove(src) else notes[src] = text }
     @Synchronized private fun change(f: (List<Gadget>) -> List<Gadget>) {
