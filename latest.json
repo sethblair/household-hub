@@ -1,8 +1,8 @@
 {
- "code": 23,
- "name": "0.23",
- "file": "v0.23/household-0.23.apk",
- "sha256": "082f5bc19d734b89de47367b62c4fdb10c0eceef8bae6cf17ee35096e96da098",
- "size": 11482743,
- "notes": "The app can return when the display turns on. Allow it under App version."
+ "code": 24,
+ "name": "0.24",
+ "file": "v0.24/household-0.24.apk",
+ "sha256": "afbe59d4a7d5a013b1e7fd6169d948f3bc692b17e0b3e1fb817915415c26f5a5",
+ "size": 11486903,
+ "notes": "Dates and times of events can be changed with new pickers. Tap and hold to move an event is more forgiving."
 }
