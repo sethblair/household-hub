@@ -18,7 +18,7 @@ return`<div class="dt-h"><h2>${esc(e.t)}</h2><button class="ib" data-act="dclose
 ${f?`<p class="dt-r">${ic(f.kind)}<span>${T(f.t)}, ${KWORD[f.kind]}${f.p>=20?`<small>${f.p}% chance of ${f.kind==='snow'?'snow':'rain'}</small>`:''}</span></p>`:''}
 ${e.p?`<p class="dt-r">${ic('pin')}<span>${esc(e.p)}</span></p>`:''}
 ${e.n?`<p class="dt-n">${esc(e.n)}</p>`:''}${ro?`<p class="dim small dt-ro">${RO[ro]||RO.locked}</p>`:''}</div>
-<div class="dt-f">${D.move?`${st('d','day',fmt(unkey(e.day),{weekday:'short',month:'short',day:'numeric'}))}${all?'':st('t','time',clock(e.s))}<button class="btn" data-act="dmoved">Done</button>`:`<button class="btn" data-act="dedit">Edit</button>${ro?'':'<button class="btn q" data-act="dmove">Move</button>'}`}</div>`}
+<div class="dt-f">${D.move?`${st('d','day',fmt(unkey(e.day),{weekday:'short',month:'short',day:'numeric'}))}${all?'':st('t','time',clock(e.s))}<button class="btn" data-act="dmoved">Done</button>`:`<button class="btn" data-act="dedit">${ro?'Change tag or color':'Edit'}</button>${ro?'':'<button class="btn q" data-act="dmove">Move</button>'}`}</div>`}
 
 function dMark(){$$('.ev.sel,.ad.sel',view).forEach(x=>x.classList.remove('sel'));if(D)$$(`.ev[data-id="${CSS.escape(D.id)}"],.ad[data-id="${CSS.escape(D.id)}"]`,view).forEach(x=>x.classList.add('sel'))}
 // Puts the details on the screen as it is now. Runs after every render, so they follow any change to the event.

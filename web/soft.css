@@ -156,3 +156,9 @@ body{grid-template-rows:minmax(0,1fr) auto}#view{margin:var(--g) var(--g) 0}#vie
 .dh .hol{flex:0 0 calc(100% - 4px);min-width:0;padding:4px 8px;border-radius:9px;background:var(--soft);color:var(--ink);font-size:14px;font-weight:500;line-height:1.2;white-space:normal;text-wrap:balance}
 .mo .hol{--p:var(--soft);--pi:var(--ink);background:var(--soft);color:var(--ink);font-weight:500}.mo .out .hol{color:var(--dim)}
 @media(max-width:700px){.mo i,.mo i.one{line-height:6px;height:6px}.mo i:nth-of-type(n+4){display:none}.mh{height:20px}}
+/* date and time pickers (pick.js) */
+.pk{margin-top:10px;padding:10px;border-radius:18px;background:var(--soft);display:grid;gap:10px}input.pk-on{outline:3px solid var(--ink);outline-offset:1px}
+.pk-h,.pk-m{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}.pk-d{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center}.pk-d span{font-size:14px;font-weight:600;color:var(--dim)}
+.pk [data-pk]:not(.btn,.ib){min-height:46px;border-radius:12px;background:var(--bg);font-size:17px;font-weight:600;text-align:center}.pk-d [data-pk]:not(.btn){min-height:44px}.pk-d .out{color:var(--dim);background:none!important}.pk-d .now{box-shadow:inset 0 0 0 2px var(--ink)}
+.pk [data-pk][aria-pressed=true]:not(.btn){background:var(--ink)!important;color:var(--bg)}.pk-ap{justify-self:center}.pk-t{display:flex;align-items:center;justify-content:space-between}.pk-t b{font-size:18px}
+.pk-f{display:flex;gap:6px}.pk-f .btn{justify-content:center;text-align:center}.pk-f [data-pk]{flex:1}
