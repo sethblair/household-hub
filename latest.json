@@ -1,8 +1,8 @@
 {
- "code": 25,
- "name": "0.25",
- "file": "v0.25/household-0.25.apk",
- "sha256": "403e18f5777a07f8c93eddfba8dea5e9a61606a3c4f69f65e147161d29d13c7a",
- "size": 11503287,
- "notes": "Repeating and all-day events can be changed, moved and deleted. The home screen uses less power."
+ "code": 26,
+ "name": "0.26",
+ "file": "v0.26/household-0.26.apk",
+ "sha256": "d3fddf695d3d43ca808ce0fde66cd63745ede0251cbc68e61ceb4258af76bd24",
+ "size": 11572984,
+ "notes": "Settings are kept through a power cut, and can be copied to another screen. Lights and plugs can follow routines. The app opens after a restart."
 }
