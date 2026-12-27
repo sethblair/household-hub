@@ -1,8 +1,8 @@
 {
- "code": 22,
- "name": "0.22",
- "file": "v0.22/household-0.22.apk",
- "sha256": "213ace7d668ab7e604d4db7a690d005534ec0d87a2748f3c1de90f1573d27113",
- "size": 11478647,
- "notes": "A better search for newer Smart Life devices."
+ "code": 23,
+ "name": "0.23",
+ "file": "v0.23/household-0.23.apk",
+ "sha256": "082f5bc19d734b89de47367b62c4fdb10c0eceef8bae6cf17ee35096e96da098",
+ "size": 11482743,
+ "notes": "The app can return when the display turns on. Allow it under App version."
 }
