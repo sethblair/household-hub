@@ -1,4 +1,4 @@
-// Motion: one easing, short distances. Things that stay on screen glide to their new place, new things settle in, and a new area moves a few pixels into place.
+// Motion: one easing, short distances. Things that stay on screen glide to their new place, and new things settle in. Another area simply appears.
 const EASE='cubic-bezier(.22,.8,.24,1)',still={q:matchMedia('(prefers-reduced-motion:reduce)'),get matches(){return this.q.matches||S.motion===false}};
 const play=(el,frames,o={})=>still.matches||!el?null:el.animate(frames,{duration:420,easing:EASE,fill:'backwards',...o});
 const MV={cur:null,sig:'',kept:'.bk[data-k],.ev[data-id],.todo,.rem h2,.nl .n,.tmr,.ph,.apt',pills:['#rail [aria-current]','.lists .l[aria-current]','.nl .n[aria-current]','.hs-r .l[aria-current]'],scrolls:'.wk,.rem,.nl,.hl,.lists,.skp,.ed,.tmg,.aps'};
@@ -8,17 +8,16 @@ const mvSig=()=>({calendar:U.cal,home:H.view,reminders:U.list,notes:U.note,house
 const mvRects=()=>{const m=new Map;$$(MV.kept,view).forEach(e=>{const id=mvId(e),b=e.closest('.bk'),o=(b&&b!==e?b:view).getBoundingClientRect(),r=e.getBoundingClientRect();if(id)m.set(e.classList[0]+id,{x:r.left-o.left,y:r.top-o.top,w:r.width,h:r.height,r,e,done:e.classList.contains('done')})});return m};
 const mvPills=()=>{const l=MV.pills.map(q=>[q,$(q)]);$$('.seg',view).forEach((s,i)=>l.push(['seg'+i,$('.on',s)]));return new Map(l.filter(x=>x[1]).map(([q,e])=>{const s=getComputedStyle(e,'::before');return[q,{e,r:e.getBoundingClientRect(),c:s.backgroundColor}]}))};
 
-function motionBefore(){if(still.matches||MV.cur===null)return null;
-const m={cur:MV.cur,sig:MV.sig,off:MV.off,pills:mvPills(),rects:MV.cur===cur?mvRects():null,scroll:MV.cur!==cur?[]:$$(MV.scrolls,view).map(e=>e.scrollTop)};
+function motionBefore(){if(still.matches||MV.cur===null)return null;if(MV.cur!==cur)return{cur:MV.cur};
+const m={cur:MV.cur,sig:MV.sig,off:MV.off,pills:mvPills(),rects:mvRects(),scroll:$$(MV.scrolls,view).map(e=>e.scrollTop)};
 return m}
 
 function motionAfter(m){MV.cur=cur;MV.sig=mvSig();MV.off=U.off;
 if(still.matches)return;
 if(!m){settle();return}
+// Another area appears at once, with nothing moving: on the tablet even a short slide costs more time than it saves.
+if(m.cur!==cur)return;
 slidePills(m);
-if(m.cur!==cur){// One short move of the whole page. Nothing fades and nothing of the old page is kept, so the tablet has one picture to draw, not three.
-const ks=known().map(a=>a[0]),d=ks.indexOf(cur)<ks.indexOf(m.cur)?-1:1,to=innerHeight>innerWidth?`${14*d}px 0`:`0 ${14*d}px`;
-if(cur!=='weather')play(view.firstElementChild,[{translate:to},{translate:'0 0'}],{duration:220});return}
 if(m.sig===MV.sig)$$(MV.scrolls,view).forEach((e,i)=>{if(m.scroll[i]&&!e.matches('.wk'))e.scrollTop=m.scroll[i]});
 if((cur==='calendar'&&m.off!==U.off)||m.sig!==MV.sig){const d=cur==='calendar'&&m.off!==U.off&&m.sig===MV.sig?(U.off>m.off?1:-1)*36:0,q={calendar:'.wk,.mo',home:'.k-calendar .wk,.k-calendar .mo',reminders:'.rem',notes:'.ed',house:'.hs-d',chores:'.ch-v,.ch-l'}[cur];
 play($(q,view),[{opacity:0,translate:d?`${d}px 0`:'0 10px'},{opacity:1,translate:'0 0'}]);if(cur!=='notes')return}

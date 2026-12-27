@@ -7,11 +7,14 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
+import android.hardware.display.DisplayManager
 import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
+import android.util.Log
+import android.view.Display
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.WindowManager
@@ -25,30 +28,53 @@ import android.widget.TextView
 class WayBack(private val app: Context) : AutoCloseable {
     private val main = Handler(Looper.getMainLooper())
     private val windows = app.getSystemService(WindowManager::class.java)
+    private val displays = app.getSystemService(DisplayManager::class.java)
     private val ops = app.getSystemService(AppOpsManager::class.java)
     private var button: TextView? = null
     private val settle = Runnable(::look)
     private val rest = Runnable(::rested)
-    private val comeBack = Runnable { if (!inFront && awake()) open() }
+    private val comeBack = Runnable { Log.i(TAG, "after waking: in front $inFront, awake ${awake()}"); if (!inFront && awake()) open() }
+    private var slept = false
+    private val watch = object : Runnable {
+        override fun run() { notice(); main.removeCallbacks(this); if (!inFront) main.postDelayed(this, 1000) }
+    }
     private val screen = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
-            main.removeCallbacks(comeBack)
-            if (i.action == Intent.ACTION_SCREEN_OFF) return hide()
-            // Some tablets open an app of their own a moment after the display turns on, so this looks more than once.
-            for (ms in listOf(700L, 2200L, 4000L)) main.postDelayed(comeBack, ms)
+            Log.i(TAG, "heard ${i.action}")
+            if (i.action == Intent.ACTION_SCREEN_OFF) asleep() else woke()
         }
+    }
+    private val lights = object : DisplayManager.DisplayListener {
+        override fun onDisplayChanged(id: Int) { if (id == Display.DEFAULT_DISPLAY) notice() }
+        override fun onDisplayAdded(id: Int) {}
+        override fun onDisplayRemoved(id: Int) {}
     }
     private val allowance = AppOpsManager.OnOpChangedListener { _, _ -> main.post { if (allowed(app)) { if (!inFront) open() } else hide() } }
 
     init {
         // Only Android itself can send these two.
         app.registerReceiver(screen, IntentFilter(Intent.ACTION_SCREEN_ON).apply { addAction(Intent.ACTION_SCREEN_OFF) })
+        displays.registerDisplayListener(lights, main)
         ops.startWatchingMode(AppOpsManager.OPSTR_SYSTEM_ALERT_WINDOW, app.packageName, allowance)
         current = this
     }
 
+    /** Not every tablet tells its apps when the display turns on. This looks at the display itself. */
+    private fun notice() { if (!awake()) asleep() else if (slept) woke() }
+
+    private fun asleep() { if (!slept) Log.i(TAG, "display off"); slept = true; main.removeCallbacks(comeBack); hide() }
+
+    private fun woke() {
+        Log.i(TAG, "display on")
+        slept = false
+        main.removeCallbacks(comeBack)
+        // Some tablets open an app of their own a moment after the display turns on, so this looks more than once.
+        for (ms in listOf(700L, 2200L, 4000L)) main.postDelayed(comeBack, ms)
+        moved()
+    }
+
     /** The app came to the front or left it. Leaving also happens when the display turns off, so this waits a moment. */
-    private fun moved() { main.removeCallbacks(settle); if (inFront) hide() else main.postDelayed(settle, 600) }
+    private fun moved() { main.removeCallbacks(settle); main.removeCallbacks(watch); if (inFront) hide() else { main.postDelayed(settle, 600); main.post(watch) } }
 
     private fun look() {
         if (inFront || button != null || !allowed(app) || !awake() || Health.stuck(app)) return
@@ -68,7 +94,7 @@ class WayBack(private val app: Context) : AutoCloseable {
         if (runCatching { windows.addView(b, place) }.isSuccess) { button = b; waitForRest() }
     }
 
-    private fun awake() = app.getSystemService(PowerManager::class.java).isInteractive
+    private fun awake() = app.getSystemService(PowerManager::class.java).isInteractive && displays.getDisplay(Display.DEFAULT_DISPLAY)?.state != Display.STATE_OFF
     private fun waitForRest() { main.removeCallbacks(rest); main.postDelayed(rest, REST_MS) }
     private fun rested() { if (inFront) return; if (app.getSystemService(AudioManager::class.java).isMusicActive) waitForRest() else open() }
 
@@ -79,17 +105,19 @@ class WayBack(private val app: Context) : AutoCloseable {
     }
 
     private fun open() {
-        if (allowed(app) && !Health.stuck(app)) runCatching { app.startActivity(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        if (allowed(app) && !Health.stuck(app)) runCatching { Log.i(TAG, "returning to the app"); app.startActivity(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.onFailure { Log.w(TAG, "could not return", it) }
     }
 
     override fun close() {
         current = null
         main.removeCallbacksAndMessages(null); hide()
         runCatching { app.unregisterReceiver(screen) }
+        displays.unregisterDisplayListener(lights)
         ops.stopWatchingMode(allowance)
     }
 
     companion object {
+        private const val TAG = "WayBack"
         private const val REST_MS = 10 * 60_000L
         private var current: WayBack? = null
         /** Only the main thread touches this. */
