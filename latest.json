@@ -1,8 +1,8 @@
 {
- "code": 20,
- "name": "0.20",
- "file": "v0.20/household-0.20.apk",
- "sha256": "d650037170808beb5f6f20efa396dcc71f7d1b63e9206e9194215f315f7364df",
- "size": 11474551,
- "notes": "Finds Smart Life devices that do not announce themselves. A Favorites list in House."
+ "code": 21,
+ "name": "0.21",
+ "file": "v0.21/household-0.21.apk",
+ "sha256": "8e0893c540f563f7c34442cd0beca8fabb3a2e7bf0c4d48a5500a2c7cc958a8f",
+ "size": 11478647,
+ "notes": "A wider side rail, and apps open at once without the slide. The app returns to the front when the display turns on, also on tablets that do not announce it."
 }
