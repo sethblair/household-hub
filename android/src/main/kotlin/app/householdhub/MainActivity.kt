@@ -161,6 +161,9 @@ class MainActivity : Activity() {
         /** Whether the button that leads back from other apps may be shown, and Android's page for allowing it. */
         @JavascriptInterface fun canReturn() = WayBack.allowed(this@MainActivity)
         @JavascriptInterface fun allowReturn() { runOnUiThread { runCatching { startActivity(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) }.onFailure { openSettings() } } }
+        /** The same for seeing that the tablet's own sleep screen is in front. */
+        @JavascriptInterface fun canNotice() = WayBack.allowedToNotice(this@MainActivity)
+        @JavascriptInterface fun allowNotice() { runOnUiThread { runCatching { startActivity(Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS)) }.onFailure { openSettings() } } }
         /** Android does not let an app switch networks itself, so this opens its own list of them. The extras ask for a button that leads back here. */
         @JavascriptInterface fun openWifi() {
             val list = Intent(android.provider.Settings.ACTION_WIFI_SETTINGS)
