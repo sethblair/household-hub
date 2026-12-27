@@ -16,7 +16,8 @@ $$('.tmm').forEach(e=>{const o=v.some(t=>t.over),r=v.filter(t=>t.end).sort((a,b)
 setInterval(tShow,250);
 
 /* Seven sounds, all made here from plain tones. Each repeats for a minute or until stopped. */
-let tCtx=null,tRing=0,tOut=null;const tAudio=()=>{try{tCtx=tCtx||new AudioContext;tCtx.resume()}catch{}};
+// Left open, even silence keeps the processor busy, so sound closes again when nothing has played for a while.
+let tCtx=null,tRing=0,tOut=null,tNap=0;const tAudio=()=>{try{tCtx=tCtx||new AudioContext;tCtx.resume();clearTimeout(tNap);tNap=setTimeout(()=>tCtx.suspend(),8000)}catch{}};
 // One struck note: a quick rise, then a long fade. parts are [times the pitch, loudness, share of the length].
 function strike(c,out,f,t,len,vol,parts=[[1,1,1]],rise=.03){parts.forEach(([m,v,d])=>{const o=c.createOscillator(),g=c.createGain(),end=t+len*d;o.frequency.value=f*m;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol*v,t+rise);g.gain.exponentialRampToValueAtTime(.0005,end);o.connect(g).connect(out);o.start(t);o.stop(end+.05)})}
 function chirp(c,out,t,a,b,len,vol){const o=c.createOscillator(),g=c.createGain();o.frequency.setValueAtTime(a,t);o.frequency.exponentialRampToValueAtTime(b,t+len);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+len*.3);g.gain.linearRampToValueAtTime(0,t+len);o.connect(g).connect(out);o.start(t);o.stop(t+len+.02)}
@@ -29,7 +30,7 @@ birds:['Birdsong',(c,o,t)=>[[0,2600,3500,.11],[.16,2700,3700,.11],[.32,3600,2500
 bowl:['Singing bowl',(c,o,t)=>strike(c,o,293.66,t,3.8,.13,[[1,1,1],[1.006,.8,1],[2.71,.5,.75],[2.722,.4,.75],[5.15,.12,.35]],.12)],
 musicbox:['Music box',(c,o,t)=>[1567.98,1318.51,1046.5,1174.66,1318.51,1046.5].forEach((f,i)=>strike(c,o,f,t+i*.24,1.1,.13,[[1,1,1],[2.02,.2,.4],[5.2,.08,.12]],.003))]};
 // A new sound fades out the one before it, so quick taps do not pile up.
-function chime(id){if(!tCtx)return;const n=tCtx.currentTime;tOut?.gain.setTargetAtTime(0,n,.04);tOut=tCtx.createGain();tOut.gain.value=sdGain();tOut.connect(tCtx.destination);(SOUNDS[id]||SOUNDS.chime)[1](tCtx,tOut,n+.02)}
+function chime(id){tAudio();if(!tCtx)return;const n=tCtx.currentTime;tOut?.gain.setTargetAtTime(0,n,.04);tOut=tCtx.createGain();tOut.gain.value=sdGain();tOut.connect(tCtx.destination);(SOUNDS[id]||SOUNDS.chime)[1](tCtx,tOut,n+.02)}
 function ring(t){let n=0;clearInterval(tRing);chime(t.snd);navigator.vibrate?.([200,100,200]);tRing=setInterval(()=>{if(++n>14||!timers().some(t=>t.over))return clearInterval(tRing);chime((t.over&&timers().includes(t)?t:timers().find(t=>t.over)).snd)},4000);
 if(cur==='timer')return;toast(`${t.n||tLen(t.d)} timer is done`,'Stop',()=>tStop());clearTimeout(tT)}
 function tStop(id){S.timers=timers().filter(t=>!(t.over&&(!id||t.id===id)));if(!S.timers.some(t=>t.over)){clearInterval(tRing);$('#toast').hidden=true}save();if(cur==='timer'||cur==='home')render()}

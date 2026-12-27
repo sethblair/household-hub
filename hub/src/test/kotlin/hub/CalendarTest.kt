@@ -36,9 +36,9 @@ class CalendarTest {
             return rows.filter { it.first == calendar && it.second.end > from && it.second.begin < to }.map { it.second }
         }
         override fun insert(calendar: Long, uid: String, title: String, place: String, begin: Long, end: Long, zone: String, notes: String) { write(); rows = rows + (calendar to CalendarItem(n++, uid, title, place, begin, end, notes = notes)) }
-        override fun update(calendar: Long, row: Long, title: String?, place: String?, times: Pair<Long, Long>?, notes: String?) { write()
+        override fun update(calendar: Long, row: Long, title: String?, place: String?, times: Pair<Long, Long>?, notes: String?, which: Which?) { write()
             rows = rows.map { (c, i) -> if (c != calendar || i.row != row) c to i else c to i.copy(title = title ?: i.title, place = place ?: i.place, begin = times?.first ?: i.begin, end = times?.second ?: i.end, notes = notes ?: i.notes) } }
-        override fun delete(calendar: Long, row: Long) { write(); rows = rows.filterNot { it.first == calendar && it.second.row == row } }
+        override fun delete(calendar: Long, row: Long, which: Which?) { write(); rows = rows.filterNot { it.first == calendar && it.second.row == row } }
         override fun onChange(run: () -> Unit) {}
     }
 
@@ -102,11 +102,11 @@ class CalendarTest {
     }
 
     @Test fun `tags stay with the event and never reach Apple`() {
-        phone.add("gym@apple", "Gym", "2026-12-29", 420, 480) { it.copy(repeats = true) }
-        phone.add("gym@apple", "Gym late", "2026-12-31", 480, 540) { it.copy(repeats = true) }
+        phone.add("gym@apple", "Gym", "2026-12-29", 420, 480) { it.copy(repeats = true, ruleAt = it.begin) }
+        phone.add("gym@apple", "Gym late", "2026-12-31", 480, 540) { it.copy(repeats = true, ruleAt = it.begin) }
         sync.choose(1)
-        assertEquals("repeat", event("Gym").s("ro"))
-        edit("Gym", "w" to j("sam"), "c" to j("#112233"), "s" to j(100)); sync.sync()
+        assertNull(event("Gym")["ro"]); assertEquals("1", event("Gym").s("rep"))
+        edit("Gym", "w" to j("sam"), "c" to j("#112233")); sync.sync()
         assertEquals(0, phone.writes); assertEquals("420", event("Gym").s("s"))
         assertEquals("sam", event("Gym late").s("w")); assertEquals("#112233", event("Gym late").s("c"))
         sync.choose(null); sync.choose(1); assertEquals("sam", event("Gym").s("w"))
@@ -151,7 +151,7 @@ class CalendarTest {
         phone.refuse = false; sync.sync(); assertEquals("Lunch", phone.get("Lunch").title); assertEquals(1, events().count { it.s("t") == "Lunch" })
     }
 
-    @Test fun `all-day, overnight, guest and locked events are shown but not written`() {
+    @Test fun `overnight, guest and locked events are shown but not written`() {
         fun utc(d: String) = LocalDate.parse(d).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
         phone.add("h@apple", "Birthday", "2026-12-30", 0, 0) { it.copy(allDay = true, begin = utc("2026-12-30"), end = utc("2026-12-31")) }
         phone.add("t@apple", "Trip", "2026-12-30", 0, 0) { it.copy(allDay = true, begin = utc("2026-12-30"), end = utc("2027-01-02")) }
@@ -160,15 +160,19 @@ class CalendarTest {
         phone.add("g@apple", "Meeting", "2026-12-31", 600, 660) { it.copy(guests = true) }
         sync.choose(1)
         fun of(t: String) = events().filter { it.s("t") == t }.map { "${it.s("day")} ${it.s("s")}-${it.s("e")} ${it.s("all")} ${it.s("ro")}" }
-        assertEquals(listOf("2026-12-30 0-1440 1 allday"), of("Birthday"))
+        assertEquals(listOf("2026-12-30 0-1440 1 null"), of("Birthday"))
         assertEquals(listOf("2026-12-30", "2026-12-31", "2027-01-01").map { "$it 0-1440 1 days" }, of("Trip"))
         assertEquals(listOf("2026-12-31 1260-1440 null days", "2027-01-01 0-60 null days"), of("Party"))
         assertEquals(listOf("2026-12-31 1320-1440 null null"), of("To midnight"))
         assertEquals(events().size, events().map { it.s("id") }.toSet().size)
-        for (t in listOf("Birthday", "Trip", "Party", "Meeting")) edit(t, "t" to j("$t!"), "e" to j(1439))
+        for (t in listOf("Trip", "Party", "Meeting")) edit(t, "t" to j("$t!"), "e" to j(1439))
         edit("To midnight", "e" to j(1439)); sync.sync()
-        save(events().filter { it.s("t") !in listOf("Birthday", "Meeting") }); sync.sync(); clock += 60_000; sync.sync()
-        assertEquals(0, phone.writes); assertEquals(1, of("Birthday").size); assertEquals(1, of("Meeting").size)
+        save(events().filter { it.s("t") !in listOf("Trip", "Meeting") }); sync.sync(); clock += 60_000; sync.sync()
+        assertEquals(0, phone.writes); assertEquals(3, of("Trip").size); assertEquals(1, of("Meeting").size)
+        // The end of an all-day event is not a time that anyone can change.
+        edit("Birthday", "e" to j(1439), "s" to j(5)); sync.sync(); assertEquals(0, phone.writes)
+        edit("Birthday", "t" to j("Birthday!"), "day" to j("2027-01-04")); sync.sync()
+        assertEquals(utc("2027-01-04") to utc("2027-01-05"), phone.get("Birthday!").let { it.begin to it.end }); assertEquals(listOf("2027-01-04 0-1440 1 null"), of("Birthday!"))
         sync.choose(3); phone.add("x@apple", "Holiday", "2026-12-31", 60, 120, cal = 3); sync.sync(); assertEquals("locked", event("Holiday").s("ro"))
     }
 

@@ -29,3 +29,9 @@ test('strokes drawn on two screens at once are both kept, and an erased one stay
   a.deepEqual(merge(bd([k, b]), bd([k, b, c]), bd([b, d])), bd([b, d, c]));
   a.deepEqual(merge(bd([]), bd([c]), bd([d])), bd([d, c]));
 });
+
+test('a second change to a repeating event still says which ones it is for', () => {
+  const e = (s, sc) => ({ id: 'e1', s, ...(sc && { sc }) });
+  a.deepEqual(merge([e(660, 'all')], [e(720, 'all')], [e(660)]), [e(720, 'all')]);
+  a.deepEqual(merge([e(660, 'all')], [e(660, 'all')], [e(660)]), [e(660)]);
+});

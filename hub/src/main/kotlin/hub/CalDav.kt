@@ -88,14 +88,15 @@ class CalDav(
         write(Request.Builder().url(url).header("If-None-Match", "*").put(Ics.create(uid, title, place, begin, end, now(), notes).toRequestBody(ICS)))
     }
 
-    override fun update(calendar: Long, row: Long, title: String?, place: String?, times: Pair<Long, Long>?, notes: String?) {
+    override fun update(calendar: Long, row: Long, title: String?, place: String?, times: Pair<Long, Long>?, notes: String?, which: Which?) {
         val f = file(calendar, row)
-        write(Request.Builder().url(f.url).header("If-Match", f.etag).put(Ics.edit(f.text, title, place, times, now(), home(), notes).toRequestBody(ICS)))
+        write(Request.Builder().url(f.url).header("If-Match", f.etag).put(Ics.edit(f.text, title, place, times, now(), home(), notes, which).toRequestBody(ICS)))
     }
 
-    override fun delete(calendar: Long, row: Long) {
+    override fun delete(calendar: Long, row: Long, which: Which?) {
         val f = file(calendar, row)
-        check(Ics.items(f.text, row, Long.MIN_VALUE / 4, Long.MAX_VALUE / 4, home()).items.none { it.repeats || it.guests })
+        check(Ics.items(f.text, row, Long.MIN_VALUE / 4, Long.MAX_VALUE / 4, home()).items.none { it.guests || (it.repeats && which == null) })
+        if (which?.all == false) return write(Request.Builder().url(f.url).header("If-Match", f.etag).put(Ics.drop(f.text, which.at, now(), home()).toRequestBody(ICS)))
         write(Request.Builder().url(f.url).header("If-Match", f.etag).delete())
     }
 

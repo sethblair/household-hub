@@ -56,15 +56,16 @@ object Ics {
             val main = same.firstOrNull { it.prop("RECURRENCE-ID") == null }
             val changed = same.filter { it.prop("RECURRENCE-ID") != null }
             val repeats = changed.isNotEmpty() || main?.prop("RRULE") != null || main?.prop("RDATE") != null
-            fun add(e: Block, begin: Long, end: Long, allDay: Boolean) {
+            val guests = same.any { it.prop("ATTENDEE") != null }; val fixed = repeats && !simple(events)
+            fun add(e: Block, begin: Long, end: Long, allDay: Boolean, at: Long = begin) {
                 if (e.prop("STATUS")?.value.equals("CANCELLED", true)) return
                 if (begin >= to || (end <= from && begin < from)) return
                 out += CalendarItem(row, uid, e.prop("SUMMARY")?.value?.let(::plain) ?: "", e.prop("LOCATION")?.value?.let(::plain) ?: "",
-                    begin, end, allDay, repeats, e.prop("ATTENDEE") != null, e.prop("DESCRIPTION")?.value?.let(::plain) ?: "")
+                    begin, end, allDay, repeats, guests, e.prop("DESCRIPTION")?.value?.let(::plain) ?: "", if (repeats) at else null, fixed)
             }
             // An occurrence that was changed on its own replaces the one the rule would give.
             val replaced = changed.mapNotNull { c -> guard(c) { moment(c.prop("RECURRENCE-ID")!!, cal, home).millis } }.toSet()
-            for (c in changed) guard(c) { val s = moment(c.prop("DTSTART")!!, cal, home); add(c, s.millis, s.zone.at(end(c, s, cal, home)), s.allDay) }
+            for (c in changed) guard(c) { val s = moment(c.prop("DTSTART")!!, cal, home); add(c, s.millis, s.zone.at(end(c, s, cal, home)), s.allDay, moment(c.prop("RECURRENCE-ID")!!, cal, home).millis) }
             if (main != null) guard(main) {
                 val s = moment(main.prop("DTSTART")!!, cal, home)
                 val stop = end(main, s, cal, home)
@@ -97,36 +98,135 @@ object Ics {
         "DTSTART:${utc(begin)}", "DTEND:${utc(end)}", "SUMMARY:${escaped(title)}", place.ifEmpty { null }?.let { "LOCATION:${escaped(it)}" }, notes.ifEmpty { null }?.let { "DESCRIPTION:${escaped(it)}" },
         "END:VEVENT", "END:VCALENDAR"))
 
-    /** Changes only what is not null. Only for a file that holds one event without repeats. */
-    fun edit(text: String, title: String?, place: String?, times: Pair<Long, Long>?, now: Long, home: ZoneId, notes: String? = null): String {
-        val cal = parse(text)
-        val event = cal.blocks.single { it.name == "VEVENT" }
-        check(event.prop("RRULE") == null && event.prop("RDATE") == null && event.prop("RECURRENCE-ID") == null)
-        val start = event.prop("DTSTART")!!
-        check(!moment(start, cal, home).allDay)
-        val swap = LinkedHashMap<String, String?>()
-        title?.let { swap["SUMMARY"] = "SUMMARY:${escaped(it)}" }
-        place?.let { swap["LOCATION"] = if (it.isEmpty()) null else "LOCATION:${escaped(it)}" }
-        notes?.let { swap["DESCRIPTION"] = if (it.isEmpty()) null else "DESCRIPTION:${escaped(it)}" }
-        times?.let { (b, e) ->
-            // Keep the event's own time zone where it is a known one.
-            val id = start.params["TZID"]; val zone = id?.let(::known)
-            fun at(name: String, t: Long) = if (zone != null) "$name;TZID=${if (id.any { it in ":;," }) "\"$id\"" else id}:${Instant.ofEpochMilli(t).atZone(zone).format(STAMP)}" else "$name:${utc(t)}"
-            swap["DTSTART"] = at("DTSTART", b); swap["DTEND"] = at("DTEND", e); swap["DURATION"] = null
+    /**
+     * Changes only what is not null. For a repeating event [which] says if one occurrence or the whole series is meant.
+     * One occurrence becomes an entry of its own beside the series, the way Apple's calendar does it.
+     */
+    fun edit(text: String, title: String?, place: String?, times: Pair<Long, Long>?, now: Long, home: ZoneId, notes: String? = null, which: Which? = null): String {
+        val f = Sheet(text, home)
+        val words = LinkedHashMap<String, String?>()
+        title?.let { words["SUMMARY"] = "SUMMARY:${escaped(it)}" }
+        place?.let { words["LOCATION"] = if (it.isEmpty()) null else "LOCATION:${escaped(it)}" }
+        notes?.let { words["DESCRIPTION"] = if (it.isEmpty()) null else "DESCRIPTION:${escaped(it)}" }
+        fun change(n: Int, more: Map<String, String?>) { f.parts[n] = swap(f.parts[n], words + more + touched(f.events[n], now)) }
+        if (which == null) {
+            check(f.events.size == 1 && !f.repeats)
+            change(0, times?.let { f.span(0, it) }.orEmpty())
+            return f.text()
         }
-        swap["SEQUENCE"] = "SEQUENCE:${(event.prop("SEQUENCE")?.value?.trim()?.toIntOrNull() ?: 0) + 1}"
-        swap["DTSTAMP"] = "DTSTAMP:${utc(now)}"
-        swap["LAST-MODIFIED"] = "LAST-MODIFIED:${utc(now)}"
-        val out = mutableListOf<String>(); val path = ArrayDeque<String>(); val done = HashSet<String>()
-        for (l in lines(text)) {
-            val p = Prop(l)
-            if (p.name == "END" && path.lastOrNull() == "VEVENT") swap.forEach { (k, v) -> if (k !in done && v != null) out += v }
-            if (p.name == "END") path.removeLastOrNull()
-            if (path.lastOrNull() == "VEVENT" && p.name in swap) { if (done.add(p.name)) swap[p.name]?.let { out += it } } else out += l
-            if (p.name == "BEGIN") path.addLast(p.value.uppercase())
+        check(f.changeable)
+        val own = f.changed(which.at)
+        if (!which.all) {
+            if (own != null) change(own, times?.let { f.span(own, it) }.orEmpty())
+            else {
+                val copy = swap(f.parts[f.main], words + f.span(f.main, times ?: f.length(which.at)) + touched(f.events[f.main], now) +
+                    mapOf("RRULE" to null, "RDATE" to null, "EXDATE" to null, "EXRULE" to null, "RECURRENCE-ID" to f.at("RECURRENCE-ID", which.at)))
+                f.parts.add(copy)
+            }
+            return f.text()
         }
-        return fold(out)
+        if (times == null) change(f.main, emptyMap()) else {
+            check(!f.start.allDay)
+            val rule = f.events[f.main].prop("RRULE")?.value.orEmpty().uppercase()
+            check(listOf("BYHOUR", "BYMINUTE", "BYSECOND").none { it in rule })
+            fun wall(t: Long) = Instant.ofEpochMilli(t).atZone(home).toLocalDateTime()
+            // Only the time of day changes, also when this one was moved to another day before.
+            val by = Duration.between(wall(which.at).toLocalTime(), wall(times.first).toLocalTime())
+            val from = f.start.local.plus(by)
+            // On another day in the event's own time zone the rule would put it on the wrong weekday.
+            check(from.toLocalDate() == f.start.local.toLocalDate() || "BY" !in rule)
+            val head = f.events[f.main].prop("DTSTART")!!
+            val z = if (head.value.trim().endsWith("Z")) "Z" else ""
+            fun write(name: String, t: LocalDateTime) = name + head.raw.dropLast(head.value.length + 1).drop("DTSTART".length) + ":" + t.format(STAMP) + z
+            // Every date that points at an occurrence moves along with it.
+            f.parts[f.main] = f.parts[f.main].map { l -> Prop(l).let { if (it.name == "EXDATE" || it.name == "RDATE") shift(it, by) else if (it.name == "RRULE") until(l, by) else l } }.toMutableList()
+            for (n in f.parts.indices) if (n != f.main) f.parts[n] = f.parts[n].map { l -> Prop(l).let { if (it.name == "RECURRENCE-ID") shift(it, by) else l } }.toMutableList()
+            change(f.main, mapOf("DTSTART" to write("DTSTART", from), "DTEND" to write("DTEND", from.plus(Duration.between(wall(times.first), wall(times.second)))), "DURATION" to null))
+        }
+        if (own != null) change(own, times?.let { f.span(own, it) }.orEmpty())
+        return f.text()
     }
+
+    /** Takes one occurrence out of a repeating event. */
+    fun drop(text: String, at: Long, now: Long, home: ZoneId): String {
+        val f = Sheet(text, home); check(f.changeable)
+        val main = swap(f.parts[f.main], touched(f.events[f.main], now))
+        main.add(main.size - 1, f.at("EXDATE", at))
+        f.parts[f.main] = main
+        f.changed(at)?.let { f.parts.removeAt(it) }
+        return f.text()
+    }
+
+    /** A calendar file cut into its events, so that one can be changed while every other line stays as it is. */
+    private class Sheet(text: String, private val home: ZoneId) {
+        private val before = mutableListOf<String>(); private val after = mutableListOf<String>()
+        val parts = mutableListOf<MutableList<String>>()
+        private val cal = parse(text)
+        val events = cal.blocks.filter { it.name == "VEVENT" }
+
+        init {
+            var part: MutableList<String>? = null
+            for (l in lines(text)) {
+                val p = Prop(l); val v = p.value.trim().uppercase()
+                if (part == null && p.name == "BEGIN" && v == "VEVENT") part = mutableListOf<String>().also { parts += it }
+                (part ?: if (parts.isEmpty()) before else after) += l
+                if (p.name == "END" && v == "VEVENT") part = null
+            }
+            check(parts.isNotEmpty() && parts.size == events.size)
+        }
+
+        val main = events.indexOfFirst { it.prop("RECURRENCE-ID") == null }
+        val repeats = events.any { e -> listOf("RRULE", "RDATE", "RECURRENCE-ID").any { e.prop(it) != null } }
+        val changeable = simple(events)
+        val start by lazy { moment(events[main].prop("DTSTART")!!, cal, home) }
+
+        fun changed(at: Long): Int? = events.indexOfFirst { e -> e.prop("RECURRENCE-ID")?.let { moment(it, cal, home).millis } == at }.takeIf { it >= 0 }
+
+        /** Writes a moment the way the series writes its start, in its own time zone where that is a known one. */
+        fun at(name: String, t: Long, like: Prop = events[main].prop("DTSTART")!!): String {
+            if (moment(like, cal, home).allDay) return "$name;VALUE=DATE:" + Instant.ofEpochMilli(t).atZone(ZoneOffset.UTC).format(DateTimeFormatter.BASIC_ISO_DATE).take(8)
+            val id = like.params["TZID"]; val zone = id?.let(::known) ?: return "$name:${utc(t)}"
+            return "$name;TZID=${if (id.any { it in ":;," }) "\"$id\"" else id}:${Instant.ofEpochMilli(t).atZone(zone).format(STAMP)}"
+        }
+
+        fun span(n: Int, times: Pair<Long, Long>): Map<String, String?> {
+            val like = events[n].prop("DTSTART")!!
+            return mapOf("DTSTART" to at("DTSTART", times.first, like), "DTEND" to at("DTEND", times.second, like), "DURATION" to null)
+        }
+
+        /** Start and end of the occurrence that the rule puts at [at]. */
+        fun length(at: Long): Pair<Long, Long> = at to at + start.zone.at(end(events[main], start, cal, home)) - start.millis
+
+        fun text() = fold(before + parts.flatten() + after)
+    }
+
+    /** One series with a plain start, and nothing that means "this one and all after it". */
+    private fun simple(events: List<Block>): Boolean {
+        val main = events.filter { it.prop("RECURRENCE-ID") == null }
+        return main.size == 1 && main[0].let { m -> m.prop("DTSTART") != null && (m.prop("RRULE") != null || m.prop("RDATE") != null) && m.prop("EXRULE") == null && m.props.count { it.name == "RRULE" } < 2 &&
+            m.props.none { it.name == "RDATE" && '/' in it.value } } && events.none { it.prop("RECURRENCE-ID")?.params?.containsKey("RANGE") == true } && events.map { it.prop("UID")?.value }.distinct().size == 1
+    }
+
+    private fun touched(e: Block, now: Long) = mapOf("SEQUENCE" to "SEQUENCE:${(e.prop("SEQUENCE")?.value?.trim()?.toIntOrNull() ?: 0) + 1}", "DTSTAMP" to "DTSTAMP:${utc(now)}", "LAST-MODIFIED" to "LAST-MODIFIED:${utc(now)}")
+
+    /** Puts [new] in place of the event's own lines of those names. Alarms inside it stay as they are. */
+    private fun swap(event: List<String>, new: Map<String, String?>): MutableList<String> {
+        val out = mutableListOf<String>(); var depth = 0; val done = HashSet<String>()
+        for (l in event) {
+            val p = Prop(l)
+            if (p.name == "END" && --depth == 0) new.forEach { (k, v) -> if (k !in done && v != null) out += v }
+            if (depth == 1 && p.name in new) { if (done.add(p.name)) new[p.name]?.let { out += it } } else out += l
+            if (p.name == "BEGIN") depth++
+        }
+        return out
+    }
+
+    private fun shift(p: Prop, by: Duration): String = p.raw.dropLast(p.value.length) + p.value.split(',').joinToString(",") { v ->
+        val t = v.trim(); check(t.length > 8)
+        LocalDateTime.parse(t.removeSuffix("Z"), STAMP).plus(by).format(STAMP) + if (t.endsWith("Z")) "Z" else ""
+    }
+
+    private fun until(rule: String, by: Duration) = Regex("(UNTIL=)(\\d{8}T\\d{6})", RegexOption.IGNORE_CASE).replace(rule) { m -> m.groupValues[1] + LocalDateTime.parse(m.groupValues[2], STAMP).plus(by).format(STAMP) }
 
     private fun lines(text: String) = text.replace("\r\n", "\n").replace("\n ", "").replace("\n\t", "").split('\n').filter { it.isNotBlank() }
 

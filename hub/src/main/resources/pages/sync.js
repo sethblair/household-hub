@@ -31,7 +31,8 @@ return[...theirs.filter(x=>{const j=JSON.stringify(x);return m.has(j)||!b.has(j)
 if(obj(mine)&&obj(theirs)){const b=obj(base)?base:{},out={};
 for(const k of new Set([...Object.keys(theirs),...Object.keys(mine)])){const im=k in mine,it=k in theirs;
 if(im&&it)out[k]=merge(b[k],mine[k],theirs[k]);
-else if(!(k in b)||!same(b[k],im?mine[k]:theirs[k]))out[k]=im?mine[k]:theirs[k]}
+// The hub takes `sc` off once it has acted on it. A newer change here still needs its own.
+else if(!(k in b)||!same(b[k],im?mine[k]:theirs[k])||k==='sc'&&im)out[k]=im?mine[k]:theirs[k]}
 return out}
 return mine}
 return{merge,same}})();

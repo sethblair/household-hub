@@ -162,3 +162,7 @@ body{grid-template-rows:minmax(0,1fr) auto}#view{margin:var(--g) var(--g) 0}#vie
 .pk [data-pk]:not(.btn,.ib){min-height:46px;border-radius:12px;background:var(--bg);font-size:17px;font-weight:600;text-align:center}.pk-d [data-pk]:not(.btn){min-height:44px}.pk-d .out{color:var(--dim);background:none!important}.pk-d .now{box-shadow:inset 0 0 0 2px var(--ink)}
 .pk [data-pk][aria-pressed=true]:not(.btn){background:var(--ink)!important;color:var(--bg)}.pk-ap{justify-self:center}.pk-t{display:flex;align-items:center;justify-content:space-between}.pk-t b{font-size:18px}
 .pk-f{display:flex;gap:6px}.pk-f .btn{justify-content:center;text-align:center}.pk-f [data-pk]{flex:1}
+
+/* a field that cannot be changed should not look like one that can */
+#sheet input:disabled,#sheet textarea:disabled{background:none;box-shadow:inset 0 0 0 1px var(--line);color:var(--dim);-webkit-text-fill-color:var(--dim);opacity:1}#sheet input:disabled::-webkit-calendar-picker-indicator{display:none}
+.evsc{display:flex;width:100%}.evsc .btn{flex:1;justify-content:center;text-align:center}#evsc-n{margin-top:8px}#evsc-n:empty{display:none}.reps{display:grid;gap:10px;margin-top:18px}.reps .btn{justify-content:center;text-align:center}
