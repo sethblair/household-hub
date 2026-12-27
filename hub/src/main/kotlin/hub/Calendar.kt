@@ -171,7 +171,7 @@ class CalendarSync(
         var there = read()
         var wrote = false
         // When the server cannot be reached the whole pass stops, and the change stays in the document for next time.
-        fun attempt(what: () -> Unit) = try { what(); wrote = true; true } catch (e: IOException) { throw e } catch (e: Exception) { problem = "The calendar did not accept a change."; false }
+        fun attempt(what: () -> Unit) = try { what(); wrote = true; true } catch (e: IOException) { throw e } catch (e: Exception) { problem = "The calendar did not accept a change (${CODE.find(e.message.orEmpty())?.value ?: e.javaClass.simpleName})."; false }
         val keep = mutableListOf<JsonObject>()
 
         for (e in doc) {
@@ -282,6 +282,8 @@ class CalendarSync(
 
     companion object {
         private const val LOCAL = "calendar"
+        /** The number a server gives with a refusal. */
+        private val CODE = Regex("\\b\\d{3}\\b")
         private const val BACK = 92L
         private const val AHEAD = 731L
         private const val MOST_DELETES = 5
