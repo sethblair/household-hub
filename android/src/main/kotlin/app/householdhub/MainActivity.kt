@@ -177,8 +177,7 @@ class MainActivity : Activity() {
         val hub = HubService.hub(this)
         val token = CookieManager.getInstance().getCookie(home)?.split("; ")
             ?.firstOrNull { it.startsWith("${hub.cookieName}=") }?.substringAfter('=')
-        if (hub.pairing.deviceFor(token) != null) return
-        val (_, fresh) = hub.pairing.trust("This tablet")
+        val fresh = hub.pairing.own(token, "This tablet") ?: return
         CookieManager.getInstance().setCookie(home, "${hub.cookieName}=$fresh; Path=/; Max-Age=31536000; HttpOnly; SameSite=Strict")
         CookieManager.getInstance().flush()
     }

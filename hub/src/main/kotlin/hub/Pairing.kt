@@ -1,5 +1,6 @@
 package hub
 
+import kotlinx.serialization.json.*
 import java.security.MessageDigest
 import java.security.SecureRandom
 
@@ -46,6 +47,19 @@ class Pairing(private val store: Store, private val now: () -> Long = System::cu
         return d to token
     }
 
+    /**
+     * For the screen of the app that runs the hub. Returns a new token when [token] is not good any more. The screen stays the
+     * same device then, with its own settings, instead of becoming one more in the list.
+     */
+    @Synchronized fun own(token: String?, name: String): String? {
+        deviceFor(token)?.let { if (ownId() != it.id) keepOwn(it.id); return null }
+        val old = store.devices().firstOrNull { it.id == ownId() }
+        if (old == null) return trust(name).let { (d, fresh) -> keepOwn(d.id); fresh }
+        return randomToken().also { store.renewDevice(old.id, sha256(it)) }
+    }
+    private fun ownId() = store.local(OWN)?.get("id")?.jsonPrimitive?.content
+    private fun keepOwn(id: String) = store.saveLocal(OWN, buildJsonObject { put("id", id) })
+
     fun deviceFor(token: String?): Device? {
         val h = sha256(token ?: return null).toByteArray()
         return store.devices().firstOrNull { MessageDigest.isEqual(it.tokenHash.toByteArray(), h) }
@@ -53,6 +67,7 @@ class Pairing(private val store: Store, private val now: () -> Long = System::cu
 
     companion object {
         const val LIFETIME_MS = 10 * 60 * 1000L
+        private const val OWN = "own"
         const val MAX_MISSES = 5
     }
 }

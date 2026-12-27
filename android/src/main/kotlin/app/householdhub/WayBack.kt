@@ -96,6 +96,9 @@ class WayBack(private val app: Context) : AutoCloseable {
         moved()
     }
 
+    /** The tablet has just started. Its own home app may take a while to settle, so this looks for longer. */
+    fun started() { Log.i(TAG, "tablet started"); woke(); for (ms in listOf(10_000L, 25_000L)) main.postDelayed(comeBack, ms) }
+
     /** The app came to the front or left it. Leaving also happens when the display turns off, so this waits a moment. */
     private fun moved() { main.removeCallbacks(settle); main.removeCallbacks(watch); if (inFront) { readTo = System.currentTimeMillis(); top = ""; hide() } else { main.postDelayed(settle, 600); main.post(watch) } }
 

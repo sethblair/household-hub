@@ -81,14 +81,24 @@ else if(p.status===401)return location.replace('/pair');
 else throw 0}}
 if(changed){syncTags();album();localSet.call(localStorage,HUB.KEY,JSON.stringify(S));if(cur==='board')B.v=null;render()}
 if(waiting)soon(1500);
+unsent();await keepLook();
 }catch{online(false);soon(5000)}
 finally{busy=false;if(again){again=false;soon(50)}}}
+// Remembers what the hub does not have yet, and what it was before, in case this screen restarts first.
+function unsent(){const u={};for(const k of Object.keys(S))if(!HUB.own.has(k)&&S[k]!==undefined&&!same(S[k],HUB.base[k]))u[k]={base:HUB.base[k],rev:HUB.rev[k]||0};
+try{if(Object.keys(u).length)localSet.call(localStorage,'hub-unsent',JSON.stringify(u));else localStorage.removeItem('hub-unsent')}catch{}}
+// What is this screen's own goes to the hub too, for this screen only.
+async function keepLook(){const L=HUB.look,values={},pages={};for(const k of HUB.own)if(S[k]!==undefined)values[k]=S[k];
+for(const k of L.pages){const v=localStorage.getItem(k);if(v!==null)pages[k]=v}
+const now=JSON.stringify({values,pages});if(now===L.sent)return;
+const r=await fetch('/api/look',{method:'PUT',headers:head,body:now});if(!r.ok)return;
+L.sent=now;L.rev=(await r.json()).rev;localSet.call(localStorage,'hub-look',L.rev)}
 // The app saves to localStorage after every change. That is the cue to share it.
 const localSet=Storage.prototype.setItem;
-Storage.prototype.setItem=function(k,v){localSet.call(this,k,v);if(this===localStorage&&k===HUB.KEY)soon()};
+Storage.prototype.setItem=function(k,v){localSet.call(this,k,v);if(this===localStorage&&(k===HUB.KEY||HUB.look.pages.includes(k))){if(k===HUB.KEY)unsent();soon()}};
 // A page for the hub in the app's own Settings.
 if(typeof SECS!=='undefined'){SECS.splice(-1,0,['hub','Screens and backup','house']);
-PAGE.hub=()=>sRow('Calendar','Choose the one household calendar to show','<button class="btn" onclick="location.href=\'/calendar\'">Open</button>')+sRow('Connected screens','Add a phone or computer, or remove one','<button class="btn" onclick="location.href=\'/devices\'">Manage</button>')+sRow('Backup','One file, locked with a password','<button class="btn q" onclick="location.href=\'/devices#b\'">Open</button>')+sRow('App version','See what this tablet runs, and update it','<button class="btn q" onclick="location.href=\'/update\'">Open</button>')+'<p class="dim">Events, reminders, notes and tags are shared by every connected screen. Theme, screensaver, volume and home layout belong to this screen only.</p>'}
+PAGE.hub=()=>sRow('Calendar','Choose the one household calendar to show','<button class="btn" onclick="location.href=\'/calendar\'">Open</button>')+sRow('Connected screens','Add a phone or computer, or remove one','<button class="btn" onclick="location.href=\'/devices\'">Manage</button>')+sRow('Backup','One file, locked with a password','<button class="btn q" onclick="location.href=\'/devices#b\'">Open</button>')+sRow('App version','See what this tablet runs, and update it','<button class="btn q" onclick="location.href=\'/update\'">Open</button>')+'<p class="dim">Events, reminders, notes and tags are shared by every connected screen. Theme, screensaver, sound, rail and home layout belong to this screen only. To use the same ones as another screen, open Manage.</p>'}
 // The wall tablet says once when a new version is ready.
 if(window.TabletScreen){let told;const look=async()=>{try{const u=await(await fetch('/api/update')).json();if(u.ready&&u.ready!==told&&!u.installing&&!u.overnight){told=u.ready;toast(`Version ${u.ready} is ready`,'See it',()=>location.href='/update')}}catch{}};setTimeout(look,20000);setInterval(look,36e5)}
 // For the calendar screen: when the household calendar last answered, and a way to ask it now.

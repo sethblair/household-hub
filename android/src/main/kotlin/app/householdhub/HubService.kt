@@ -43,7 +43,10 @@ class HubService : Service() {
         server = embeddedServer(CIO, port = PORT, host = "0.0.0.0") { hub(this@HubService).install(this) }.start()
     }
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int) = START_STICKY
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.getBooleanExtra(BOOT, false) == true) wayBack?.started()
+        return START_STICKY
+    }
 
     override fun onDestroy() {
         wayBack?.close()
@@ -53,6 +56,7 @@ class HubService : Service() {
 
     companion object {
         const val PORT = 8420
+        private const val BOOT = "boot"
         private var shared: Hub? = null
 
         /** One hub per app, used by both the service and the screen. */
@@ -67,10 +71,10 @@ class HubService : Service() {
             setReferenceCounted(false); acquire(); AutoCloseable { release() }
         }
 
-        fun start(c: Context) { c.startForegroundService(Intent(c, HubService::class.java)) }
+        fun start(c: Context, boot: Boolean = false) { c.startForegroundService(Intent(c, HubService::class.java).putExtra(BOOT, boot)) }
     }
 }
 
 class BootReceiver : BroadcastReceiver() {
-    override fun onReceive(c: Context, i: Intent) { if (i.action == Intent.ACTION_BOOT_COMPLETED) HubService.start(c) }
+    override fun onReceive(c: Context, i: Intent) { if (i.action == Intent.ACTION_BOOT_COMPLETED) HubService.start(c, boot = true) }
 }

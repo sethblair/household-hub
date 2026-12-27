@@ -35,6 +35,8 @@ class House(private val store: Store, private val vault: Vault?, private val wiz
     private val reading = Any()
     private var wizAt = 0L
     private var lookedAt = 0L
+    private var lookWait = LOOK_AGAIN
+    private var clock: Thread? = null
     /** Devices take one connection at a time, so two searches would get in each other's way. */
     private val tuyaSearch = Any()
     private val tuyaBusy = java.util.concurrent.atomic.AtomicBoolean()
@@ -54,6 +56,18 @@ class House(private val store: Store, private val vault: Vault?, private val wiz
         store.saveLocal(FILE, buildJsonObject { put("devices", Json.encodeToJsonElement(gadgets)) })
     }
     private fun gadget(id: String) = all().firstOrNull { it.id == id } ?: throw Problem("That device is no longer there.")
+
+    /** Looks at the devices now and then, so one with a new address is found before a person or a routine needs it. */
+    @Synchronized fun start() {
+        if (clock != null) return
+        clock = Thread {
+            while (true) {
+                runCatching { if (all().isNotEmpty()) refresh() }
+                val unsure = all().any { it.src == WIZ && state(it.id).misses in 1 until MISSES }
+                Thread.sleep(if (unsure) WIZ_EVERY * 2 else WATCH)
+            }
+        }.apply { isDaemon = true; name = "house"; start() }
+    }
 
     fun status(): JsonObject {
         refresh()
@@ -88,8 +102,13 @@ class House(private val store: Store, private val vault: Vault?, private val wiz
                 keep(g.id, start) { s -> if (r == null) s.copy(misses = s.misses + 1) else s.copy(on = r.on, b = r.brightness ?: s.b, k = r.kelvin ?: s.k, c = sameColor(s.c, r.color), misses = 0) }
             }
             // The router may have given a silent device a new address.
-            if (mine.any { state(it.id).misses == MISSES } && start - lookedAt > LOOK_AGAIN) {
+            // Everything can be new after a power cut, and the Wi-Fi may come back later than this device. A light that is
+            // switched off at the wall stays silent too, so the searches get further apart.
+            val silent = mine.map { state(it.id).misses }.filter { it >= MISSES }
+            if (MISSES in silent) lookWait = LOOK_AGAIN
+            if (silent.isNotEmpty() && start - lookedAt > lookWait) {
                 lookedAt = start
+                lookWait = minOf(lookWait * 2, LOOK_LEAST)
                 // On its own, because a search takes a while and screens are waiting for this answer.
                 Thread { runCatching { moved(wiz.find()) } }.apply { isDaemon = true; name = "wiz-search" }.start()
             }
@@ -333,6 +352,8 @@ class House(private val store: Store, private val vault: Vault?, private val wiz
         private const val MISSES = 3
         private const val WIZ_EVERY = 3000L
         private const val LOOK_AGAIN = 120_000L
+        private const val LOOK_LEAST = 1_800_000L
+        private const val WATCH = 300_000L
         private const val FLASH = 600L
         private val WIZ_KEY = Regex("[0-9a-fA-F]{32}")
         private val GOVEE_KEY = Regex("[0-9a-zA-Z-]{16,80}")

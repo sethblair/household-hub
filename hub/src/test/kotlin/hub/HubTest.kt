@@ -50,6 +50,29 @@ class HubTest {
         assertFailsWith<IllegalArgumentException> { s.put("../x", 0, JsonNull) }
     }
 
+    @Test fun `a damaged file does not stop the hub, and is kept aside`() {
+        Store(dir).run { put("events", 0, JsonPrimitive("a")); put("notes", 0, JsonPrimitive("b")); saveLocal("house", JsonObject(emptyMap())) }
+        File(dir, "docs/events.json").writeText("{\"rev\":1,\"val"); File(dir, "house.local.json").writeText("")
+        val s = Store(dir); assertEquals(setOf("notes"), s.all().keys); assertNull(s.local("house")); assertTrue(File(dir, "docs/events.json.damaged").exists())
+    }
+
+    @Test fun `the tablet's own screen stays one device with its settings`() {
+        val p = Pairing(Store(dir)); val a = assertNotNull(p.own(null, "This tablet")); val id = p.deviceFor(a)!!.id
+        assertNull(p.own(a, "This tablet")); val s = Store(dir); val q = Pairing(s); val b = assertNotNull(q.own("lost", "This tablet"))
+        assertEquals(id, q.deviceFor(b)?.id); assertNull(q.deviceFor(a)); assertEquals(1, s.devices().size)
+        s.removeDevice(id); assertNotNull(q.own(b, "This tablet")); assertEquals(1, s.devices().size)
+    }
+
+    @Test fun `each screen's settings are kept, copied only when asked, and go with the screen`() {
+        val s = Store(dir); val p = Pairing(s); val a = p.trust("Wall").first.id; val b = p.trust("Phone").first.id; val l = Looks(s)
+        fun of(d: String) = Looks(Store(dir)).of(d)
+        val values = Json.parseToJsonElement("""{"theme":"dark","rail":["home","notes"],"events":[1]}""") as JsonObject
+        assertEquals(1, l.save(a, values, buildJsonObject { put("wx-early", "true"); put("other", "x") }))
+        assertEquals(setOf("theme", "rail"), of(a)["values"]!!.jsonObject.keys); assertEquals(setOf("wx-early"), of(a)["pages"]!!.jsonObject.keys)
+        assertEquals("0", of(b)["rev"].toString()); assertFalse(l.copy("nobody", b)); assertTrue(l.copy(a, b)); assertEquals(of(a)["values"], of(b)["values"])
+        s.removeDevice(a); l.save(b, values, JsonObject(emptyMap())); assertFalse(l.has(a)); assertFalse("looks" in s.all())
+    }
+
     @Test fun `backups open only with the right password`() {
         val docs = mapOf("notes" to JsonPrimitive("private words"))
         val f = Backup.seal(docs, "long enough password")

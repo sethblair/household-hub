@@ -73,6 +73,15 @@ class HouseTest {
         assertEquals("0", h.look()[0].s("off")); h.set(id, Wish(true, null, null, null)); assertEquals("true", moved.pilot.s("state"))
     }
 
+    @Test fun `a light is still found when the Wi-Fi comes back late`() {
+        val old = light(51); val moved = FakeWiz("127.0.0.52", "a8bb50060051").also { open += it; it.silent = true }
+        val h = house(old, moved); h.findWiz(); old.silent = true; time += 200_000
+        repeat(6) { h.look() }; Thread.sleep(2500); moved.silent = false // the first search found nothing
+        val end = System.nanoTime() + 15_000_000_000
+        while (h.look()[0].s("off") != "0" && System.nanoTime() < end) { time += 60_000; Thread.sleep(100) }
+        assertEquals("0", h.look()[0].s("off"))
+    }
+
     @Test fun `a search covers the whole network, nearest first`() {
         fun around(a: String, p: Int) = Wiz.around(InetAddress.getByName(a), p).map { it.hostAddress }
         val eero = around("192.168.5.20", 22)

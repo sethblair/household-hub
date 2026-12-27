@@ -41,6 +41,7 @@ class Hub(private val store: Store, private val web: (String) -> ByteArray?, val
 
     /** Reminders, notes and photos all come from the Mac companion app, chosen there. */
     val reminders = RemindersSync(store, changed = { changes.tryEmit("docs") })
+    private val looks = Looks(store)
     private val photos = photosDir?.let { Photos(it) }
     private val routines = house?.let { Routines(store, it) }
 
@@ -51,6 +52,7 @@ class Hub(private val store: Store, private val web: (String) -> ByteArray?, val
 
     fun install(app: Application) {
         routines?.start()
+        house?.start()
         app.intercept(ApplicationCallPipeline.Plugins) {
             val res = call.response.headers
             res.append("Content-Security-Policy", CSP)
@@ -109,7 +111,7 @@ class Hub(private val store: Store, private val web: (String) -> ByteArray?, val
             get("/api/devices") {
                 val me = call.attributes[DeviceKey].id
                 call.send(buildJsonArray {
-                    store.devices().forEach { d -> addJsonObject { put("id", d.id); put("name", d.name); put("pairedAt", d.pairedAt); put("kind", d.kind); put("me", d.id == me) } }
+                    store.devices().forEach { d -> addJsonObject { put("id", d.id); put("name", d.name); put("pairedAt", d.pairedAt); put("kind", d.kind); put("me", d.id == me); put("look", looks.has(d.id)) } }
                 })
             }
             delete("/api/devices/{id}") {
@@ -123,6 +125,18 @@ class Hub(private val store: Store, private val web: (String) -> ByteArray?, val
                     photos?.let { p -> p.prune(emptyList()); swap("photos") { JsonArray(emptyList()) } }
                 }
                 changes.tryEmit("devices")
+                call.send(buildJsonObject { put("ok", true) })
+            }
+
+            get("/api/look") { call.send(looks.of(call.attributes[DeviceKey].id)) }
+            put("/api/look") {
+                val b = call.json(500_000)
+                val values = b["values"] as? JsonObject; val pages = b["pages"] as? JsonObject
+                if (values == null || pages == null) return@put call.fail(HttpStatusCode.BadRequest, "need values and pages")
+                call.send(buildJsonObject { put("rev", looks.save(call.attributes[DeviceKey].id, values, pages)) })
+            }
+            post("/api/look/from/{id}") {
+                if (!looks.copy(call.parameters["id"]!!, call.attributes[DeviceKey].id)) return@post call.fail(HttpStatusCode.NotFound, "That screen has no saved settings yet.")
                 call.send(buildJsonObject { put("ok", true) })
             }
 

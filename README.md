@@ -42,6 +42,10 @@ Apple offers no web service for these, so a Mac signed in to the household's App
 - Notes are shown only. The hub cuts them down to plain formatting, without pictures or attributes. Locked notes are left out.
 - Photos are the newest 500, made smaller, without location. Files stay on the hub and are not in backups.
 
+## What survives a restart
+
+The hub writes every change to disk before it answers, so shared data, paired screens, connected lights, keys and routines are there after a power cut. Each screen's own settings, such as its theme, rail and home layout, are kept in its browser and also on the hub (`Looks.kt`), in case the browser loses them. On the Devices page a screen can copy another's. After a reboot the hub starts by itself, looks for lights that got a new address, and opens the app if Android lets it show over other apps. Photos picked for one screen's screensaver stay only in that browser.
+
 ## Routines
 
 A routine sets several lights and plugs at once: at a time, around sunrise or sunset, or when someone taps Run. `/routines` works in any paired browser and on the tablet. The hub runs them itself (`Routines.kt`), so no screen has to be open. A device that fails gets one more try, and the page says which one did not respond. A time missed by more than ten minutes, such as during a power cut, is skipped. Sun times are calculated on the hub from the town chosen on the weather screen. Routines stay on the hub with the devices and are not in backups.
@@ -51,6 +55,7 @@ A routine sets several lights and plugs at once: at a time, around sunrise or su
     gradle :hub:test
     node --test test/merge.test.cjs
     node test/browsers.cjs      # needs Playwright
+    node test/reboot.cjs        # stops the hub without warning, and a screen that loses its storage
     node test/mac.cjs           # needs Playwright
     node test/routines.cjs      # needs Playwright, takes up to two minutes
 

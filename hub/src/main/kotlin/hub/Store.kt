@@ -39,10 +39,16 @@ class Store(private val dir: File, private val today: () -> LocalDate = LocalDat
 
     init {
         docDir.listFiles { f -> f.name.endsWith(".json") }?.forEach {
-            docs[it.name.removeSuffix(".json")] = json.decodeFromString(Doc.serializer(), it.readText())
+            readable(it) { t -> json.decodeFromString(Doc.serializer(), t) }?.let { d -> docs[it.name.removeSuffix(".json")] = d }
         }
         if ("meals" in docs) restore(docs.mapValues { it.value.value })
-        if (deviceFile.exists()) devices = json.decodeFromString(deviceFile.readText())
+        if (deviceFile.exists()) devices = readable(deviceFile) { json.decodeFromString<List<Device>>(it) } ?: emptyList()
+    }
+
+    /** One damaged file must not keep the whole hub from starting. It is set aside, not deleted. */
+    private fun <T> readable(f: File, read: (String) -> T): T? = runCatching { read(f.readText()) }.getOrElse {
+        if (it is java.io.IOException) throw it
+        f.renameTo(File(f.path + ".damaged")); null
     }
 
     @Synchronized fun all(): Map<String, Doc> = docs.toMap()
@@ -86,6 +92,8 @@ class Store(private val dir: File, private val today: () -> LocalDate = LocalDat
 
     @Synchronized fun addDevice(d: Device) = saveDevices(devices + d)
 
+    @Synchronized fun renewDevice(id: String, tokenHash: String) = saveDevices(devices.map { if (it.id == id) it.copy(tokenHash = tokenHash) else it })
+
     @Synchronized fun removeDevice(id: String): Boolean {
         val left = devices.filter { it.id != id }
         if (left.size == devices.size) return false
@@ -95,7 +103,7 @@ class Store(private val dir: File, private val today: () -> LocalDate = LocalDat
 
     /** Settings that belong to this device only. Screens never see them and backups leave them out. */
     @Synchronized fun local(name: String): JsonObject? =
-        File(dir, "$name.local.json").takeIf { it.exists() }?.let { json.decodeFromString(JsonObject.serializer(), it.readText()) }
+        File(dir, "$name.local.json").takeIf { it.exists() }?.let { readable(it) { t -> json.decodeFromString(JsonObject.serializer(), t) } }
 
     @Synchronized fun saveLocal(name: String, value: JsonObject) = write(File(dir, "$name.local.json"), value.toString())
 
