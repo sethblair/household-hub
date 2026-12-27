@@ -1,8 +1,8 @@
 {
- "code": 21,
- "name": "0.21",
- "file": "v0.21/household-0.21.apk",
- "sha256": "8e0893c540f563f7c34442cd0beca8fabb3a2e7bf0c4d48a5500a2c7cc958a8f",
+ "code": 22,
+ "name": "0.22",
+ "file": "v0.22/household-0.22.apk",
+ "sha256": "213ace7d668ab7e604d4db7a690d005534ec0d87a2748f3c1de90f1573d27113",
  "size": 11478647,
- "notes": "A wider side rail, and apps open at once without the slide. The app returns to the front when the display turns on, also on tablets that do not announce it."
+ "notes": "A better search for newer Smart Life devices."
 }
