@@ -1,8 +1,8 @@
 {
- "code": 24,
- "name": "0.24",
- "file": "v0.24/household-0.24.apk",
- "sha256": "afbe59d4a7d5a013b1e7fd6169d948f3bc692b17e0b3e1fb817915415c26f5a5",
- "size": 11486903,
- "notes": "Dates and times of events can be changed with new pickers. Tap and hold to move an event is more forgiving."
+ "code": 25,
+ "name": "0.25",
+ "file": "v0.25/household-0.25.apk",
+ "sha256": "403e18f5777a07f8c93eddfba8dea5e9a61606a3c4f69f65e147161d29d13c7a",
+ "size": 11503287,
+ "notes": "Repeating and all-day events can be changed, moved and deleted. The home screen uses less power."
 }
