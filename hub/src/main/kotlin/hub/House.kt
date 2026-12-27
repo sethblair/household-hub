@@ -42,6 +42,7 @@ class House(private val store: Store, private val vault: Vault?, private val wiz
     @Volatile private var tuyaAt = 0L
     @Volatile private var tuyaLookedAt = 0L
     @Volatile private var tuyaSearchedAt = 0L
+    @Volatile private var tuyaFoundAt = System.nanoTime()
 
     @Synchronized private fun all() = gadgets
     @Synchronized private fun state(id: String) = live[id] ?: Live()
@@ -139,19 +140,34 @@ class House(private val store: Store, private val vault: Vault?, private val wiz
     private fun tuyaKeys(): Map<String, ByteArray> = store.local("key-$TUYA")?.mapNotNull { (id, k) -> runCatching { id to vault!!.unlock(Base64.getDecoder().decode(k.jsonPrimitive.content)) }.getOrNull() }?.toMap().orEmpty()
 
     /** Listens for Smart Life devices on the home Wi-Fi, then tries each address for the rest. Returns how many are still missing. */
-    fun findTuya(everywhere: Boolean = true): Int = synchronized(tuyaSearch) {
-        val mine = all().filter { it.tuya != null }
-        if (mine.isEmpty()) throw Problem("Add the Tuya details first.")
-        tuyaLookedAt = now()
-        val heard = tuya.find(mine.map { it.tuya!!.device }.toSet())
-        placed(heard)
-        val keys = tuyaKeys()
-        val silent = mine.groupBy { it.tuya!!.device }.filter { (d, parts) -> d !in heard && d in keys && (parts[0].at.isEmpty() || state(parts[0].id).misses >= MISSES) }
-        if (everywhere && silent.isNotEmpty()) {
-            tuyaSearchedAt = now()
-            placed(tuya.search(silent.mapValues { (d, parts) -> TuyaLan.Wanted(keys.getValue(d), parts.flatMap { it.tuya!!.all }) }))
+    fun findTuya(everywhere: Boolean = true): Int {
+        val asked = System.nanoTime()
+        return synchronized(tuyaSearch) {
+            val mine = all().filter { it.tuya != null }
+            if (mine.isEmpty()) throw Problem("Add the Tuya details first.")
+            fun missing() = all().filter { it.tuya != null && it.at.isEmpty() }.distinctBy { it.tuya!!.device }.size
+            if (tuyaFoundAt > asked) return@synchronized missing() // another search finished while this one waited
+            tuyaLookedAt = now()
+            val heard = tuya.find(mine.map { it.tuya!!.device }.toSet())
+            placed(heard)
+            val keys = tuyaKeys()
+            val silent = mine.groupBy { it.tuya!!.device }.filter { (d, parts) -> d !in heard && d in keys && (parts[0].at.isEmpty() || state(parts[0].id).misses >= MISSES) }
+            if (silent.isEmpty()) note(TUYA, null)
+            else if (everywhere) {
+                tuyaSearchedAt = now()
+                val known = all().filter { it.tuya != null && it.at.isNotEmpty() && it.tuya.device !in silent }.map { place(it).at }.toSet()
+                val sweep = tuya.search(silent.mapValues { (d, parts) -> TuyaLan.Wanted(keys.getValue(d), parts.flatMap { it.tuya!!.all }) }, known)
+                placed(sweep.found)
+                note(TUYA, when {
+                    sweep.found.size == silent.size -> null
+                    sweep.strangers > 0 -> "${sweep.strangers} Smart Life device${if (sweep.strangers == 1) "" else "s"} answered on your Wi-Fi but did not accept a saved key. Turn ${if (sweep.strangers == 1) "it" else "them"} off and on again, wait an hour, then look again."
+                    known.isEmpty() && sweep.found.isEmpty() -> "No Smart Life devices answered on this Wi-Fi."
+                    else -> null
+                })
+            }
+            tuyaFoundAt = System.nanoTime()
+            missing()
         }
-        all().filter { it.tuya != null && it.at.isEmpty() }.distinctBy { it.tuya!!.device }.size
     }
 
     private fun placed(found: Map<String, TuyaLan.Place>) {

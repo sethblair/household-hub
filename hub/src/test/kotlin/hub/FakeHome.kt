@@ -145,7 +145,7 @@ class FakeTuya(val ip: String, val id: String, val key: String, val version: Str
 }
 const val TUYA_PORT = 16668
 const val TUYA_EAR = 16667
-fun testTuya(reach: List<String> = emptyList()) = TuyaLan(TUYA_PORT, listOf(TUYA_EAR), atHome = { it.isLoopbackAddress }, everyone = { reach.map(InetAddress::getByName) }, patienceMs = 700)
+fun testTuya(reach: List<String> = emptyList()) = TuyaLan(own = { listOf(InetAddress.getByName("127.0.0.1")) }, port = TUYA_PORT, ears = listOf(TUYA_EAR), atHome = { it.isLoopbackAddress }, everyone = { reach.map(InetAddress::getByName) }, patienceMs = 700)
 
 /** A stand-in for Tuya's developer service. The first region knows the project but none of its devices, like a wrong choice of region. */
 class FakeTuyaCloud(private val devices: List<FakeTuya>) : AutoCloseable {

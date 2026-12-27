@@ -54,10 +54,24 @@ class TuyaTest {
             val lan = testTuya((1..9).map { "127.0.4.$it" } + "8.8.8.8")
             // The strip comes first, so the lamp's own answer has to be told apart by its key.
             val found = lan.search(linkedMapOf(smart[1].id to smart[1], smart[0].id to smart[0], "gone00001111" to null).mapValues { (_, d) -> TuyaLan.Wanted((d?.key ?: "x".repeat(16)).toByteArray(), listOf(1)) })
-            assertEquals(mapOf(smart[0].id to "127.0.4.1 3.3", smart[1].id to "127.0.4.2 3.4"), found.mapValues { "${it.value.at.hostAddress} ${it.value.version}" })
+            assertEquals(1, found.strangers)
+            assertEquals(mapOf(smart[0].id to "127.0.4.1 3.3", smart[1].id to "127.0.4.2 3.4"), found.found.mapValues { "${it.value.at.hostAddress} ${it.value.version}" })
             val h = House(Store(dir), TestVault(), testWiz(emptyList()), cloud = TuyaCloud(cloud.roots.map { it.toHttpUrl() }), tuya = lan) { time }
             assertEquals("0", h.setTuya(FakeTuyaCloud.ID, FakeTuyaCloud.SECRET).s("lost"))
         } finally { stranger.close() }
+    }
+
+    /** The newest devices only speak when asked, and answer to the address inside the question. */
+    @Test fun `a device that has to be asked`() {
+        smart.forEach { it.loud = false }; Thread.sleep(600)
+        val asked = java.net.DatagramSocket(null).apply { reuseAddress = true; bind(java.net.InetSocketAddress("127.0.4.7", TUYA_EAR)) }
+        Thread { runCatching { while (true) {
+            val p = java.net.DatagramPacket(ByteArray(4096), 4096).also(asked::receive)
+            val q = TuyaLan.announcement(p.data.copyOf(p.length))!!
+            val a = TuyaLan.pack55aa(0, 35, """{"gwId":"asked0001111","version":"3.5"}""".toByteArray(), null)
+            asked.send(java.net.DatagramPacket(a, a.size, java.net.InetAddress.getByName(q.s("ip")), TUYA_EAR))
+        } } }.apply { isDaemon = true; start() }
+        try { assertEquals("127.0.4.7", testTuya(listOf("127.0.4.7")).find(setOf("asked0001111"), 5000)["asked0001111"]?.at?.hostAddress) } finally { asked.close() }
     }
 
     /** Made with TinyTuya, so both sides of a mistake can't agree with each other. */

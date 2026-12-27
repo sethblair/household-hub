@@ -213,6 +213,9 @@ class Wiz(
         }
 
         /** The network's shared address and every single address on it. */
+        /** This device's own addresses at home. */
+        fun ownAddresses(): List<InetAddress> = runCatching { home().map { it.address } }.getOrDefault(emptyList())
+
         fun everywhereAtHome(): List<InetAddress> = runCatching {
             val nets = home()
             (nets.map { it.broadcast } + InetAddress.getByName("255.255.255.255") + nets.flatMap { around(it.address, it.networkPrefixLength.toInt()) }).distinct()

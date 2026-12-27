@@ -11,6 +11,9 @@ import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.SocketTimeoutException
 import java.nio.ByteBuffer
+import java.nio.channels.SelectionKey
+import java.nio.channels.Selector
+import java.nio.channels.SocketChannel
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
@@ -30,6 +33,8 @@ class TuyaLan(
     private val ears: List<Int> = listOf(6666, 6667, 7000),
     private val atHome: (InetAddress) -> Boolean = { it is Inet4Address && it.isSiteLocalAddress },
     private val everyone: () -> List<InetAddress> = Wiz::everywhereAtHome,
+    /** This tablet's own addresses. A device sends its answer to the address in the question. */
+    private val own: () -> List<InetAddress> = Wiz::ownAddresses,
     /** Android drops messages sent to everyone unless it is asked not to. Closed again when the search ends. */
     private val listening: () -> AutoCloseable = { AutoCloseable { } },
     private val patienceMs: Int = 3000,
@@ -61,10 +66,11 @@ class TuyaLan(
             }
             // The newest ones only speak when asked. Their answer goes to the last of the ports.
             val asking = sockets.lastOrNull()
-            if (asking != null) for (round in 1..2) {
+            val questions = own().map { hello(it) }
+            if (asking != null) for (round in 1..3) {
                 for (group in everyone().chunked(64)) {
                     if (!open()) break
-                    for (to in group) runCatching { hello.let { b -> asking.send(DatagramPacket(b, b.size, InetSocketAddress(to, ears.last()))) } }
+                    for (to in group) for (b in questions) runCatching { asking.send(DatagramPacket(b, b.size, InetSocketAddress(to, ears.last()))) }
                     Thread.sleep(minOf(250L, waitMs / 10))
                 }
             }
@@ -76,44 +82,70 @@ class TuyaLan(
     /** A device to look for: its key and the numbers of its values. */
     class Wanted(val key: ByteArray, val points: Collection<Int>)
 
+    /** [strangers] is how many devices answered but took none of the keys. */
+    class Sweep(val found: Map<String, Place>, val strangers: Int)
+
+    /** Keys that a device did not take. Some stop answering after many wrong ones, so each is tried at most once an hour. */
+    private val wrong = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
     /** For routers that don't pass announcements on: tries every home address, and each key where a Smart Life device answers. */
-    fun search(wanted: Map<String, Wanted>, limitMs: Long = 100_000): Map<String, Place> {
+    fun search(wanted: Map<String, Wanted>, known: Set<InetAddress> = emptySet(), limitMs: Long = 100_000): Sweep {
         val end = System.nanoTime() + limitMs * 1_000_000
         val found = java.util.concurrent.ConcurrentHashMap<String, Place>()
         fun open() = System.nanoTime() < end && found.size < wanted.size
-        fun <T> together(all: Collection<T>, threads: Int, each: (T) -> Unit) {
-            val pool = java.util.concurrent.Executors.newFixedThreadPool(threads) { r -> Thread(r).apply { isDaemon = true } }
-            all.forEach { pool.execute { if (open()) runCatching { each(it) } } }
-            pool.shutdown(); pool.awaitTermination(limitMs, java.util.concurrent.TimeUnit.MILLISECONDS)
+        val here = answering(everyone().filter { atHome(it) && it !in known })
+        if (here.isEmpty()) return Sweep(found, 0)
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(minOf(here.size, 16)) { r -> Thread(r).apply { isDaemon = true } }
+        here.forEach { to -> pool.execute { if (open()) runCatching { whose(to, wanted.filterKeys { !found.containsKey(it) }, ::open)?.let { (id, place) -> found[id] = place } } } }
+        pool.shutdown(); pool.awaitTermination(limitMs, java.util.concurrent.TimeUnit.MILLISECONDS)
+        return Sweep(found.toMap(), here.size - found.size)
+    }
+
+    /** The addresses where something takes a connection. Sleeping devices can need several seconds, so all are tried side by side. */
+    private fun answering(all: List<InetAddress>): List<InetAddress> = Selector.open().use { sel ->
+        val here = mutableListOf<InetAddress>()
+        fun collect(ms: Long) {
+            val until = System.nanoTime() + ms * 1_000_000
+            while (true) {
+                val left = (until - System.nanoTime()) / 1_000_000
+                if (left <= 0) return
+                sel.select(left)
+                val ready = sel.selectedKeys().toList(); sel.selectedKeys().clear()
+                for (k in ready) { if (runCatching { (k.channel() as SocketChannel).finishConnect() }.getOrDefault(false)) here += k.attachment() as InetAddress; k.channel().close() }
+            }
         }
-        val tried = java.util.concurrent.ConcurrentHashMap.newKeySet<InetAddress>()
-        // A second round, because a device can miss the first try while its radio sleeps.
-        for (round in 1..2) {
-            val here = java.util.concurrent.ConcurrentLinkedQueue<InetAddress>()
-            together(everyone().filter { atHome(it) && it !in tried }, 64) { to -> Socket().use { it.connect(InetSocketAddress(to, port), 1000) }; here += to }
-            tried += here
-            together(here, 16) { to -> whose(to, wanted.filterKeys { !found.containsKey(it) }) { open() }?.let { (id, place) -> found[id] = place } }
-        }
-        return found
+        try {
+            for (group in all.chunked(64)) {
+                for (to in group) {
+                    val c = SocketChannel.open()
+                    try { c.configureBlocking(false); if (c.connect(InetSocketAddress(to, port))) { here += to; c.close() } else c.register(sel, SelectionKey.OP_CONNECT, to) } catch (_: IOException) { c.close() }
+                }
+                collect(250)
+            }
+            collect(CONNECT_MS)
+        } finally { sel.keys().toList().forEach { it.channel().close() } }
+        here
     }
 
     private fun whose(at: InetAddress, wanted: Map<String, Wanted>, open: () -> Boolean): Pair<String, Place>? {
-        Thread.sleep(200) // most take one connection at a time, so the last one has to be over
+        Thread.sleep(500) // most take one connection at a time, so the last one has to be over
         fun speaks(id: String, w: Wanted, version: String): Pair<String, Place>? {
-            val place = Place(at, version)
-            repeat(2) {
+            val place = Place(at, version); val name = "${at.hostAddress} $id $version"
+            if (System.currentTimeMillis() - (wrong[name] ?: 0) < FORGET_MS) return null
+            repeat(3) {
                 try { read(place, id, w.key, w.points, QUICK_MS); return id to place }
-                catch (_: java.net.ConnectException) { Thread.sleep(400) } catch (_: IOException) { return null }
+                catch (_: java.net.ConnectException) { Thread.sleep(1000) } catch (_: IOException) { wrong[name] = System.currentTimeMillis(); return null }
             }
             return null
         }
         // Up to version 3.3 a device answers a stranger too, locked with its own key. That tells whose it is at once.
         val (id, w) = wanted.entries.firstOrNull() ?: return null
         val answer = runCatching { Link(Place(at, "3.3"), w.key, QUICK_MS).use { it.ask(id); it.locked() } }.getOrNull()
-        if (answer != null) wanted.entries.firstOrNull { (_, x) -> runCatching { String(ecb(false, x.key, answer)) }.getOrNull()?.let { it.startsWith("{") || "unvalid" in it } == true }
-            ?.let { (id, x) -> Thread.sleep(200); speaks(id, x, "3.3")?.let { return it } }
-        for (version in if (answer != null) listOf("3.3") else listOf("3.4", "3.5", "3.3")) for ((id, w) in wanted) {
+        if (answer != null) return wanted.entries.firstOrNull { (_, x) -> runCatching { String(ecb(false, x.key, answer)) }.getOrNull()?.let { it.startsWith("{") || "unvalid" in it } == true }
+            ?.let { (id, x) -> Thread.sleep(500); speaks(id, x, "3.3") }
+        for (versions in listOf(listOf("3.4", "3.5"), listOf("3.3"))) for ((id, w) in wanted) for (version in versions) {
             if (!open()) return null
+            Thread.sleep(200)
             speaks(id, w, version)?.let { return it }
         }
         return null
@@ -178,7 +210,7 @@ class TuyaLan(
             if (!atHome(place.at) || key.size != 16) throw IOException("not a home device")
             try {
                 socket.tcpNoDelay = true
-                socket.connect(InetSocketAddress(place.at, port), waitMs)
+                socket.connect(InetSocketAddress(place.at, port), maxOf(waitMs, 3000))
                 socket.soTimeout = waitMs
                 input = DataInputStream(socket.getInputStream().buffered())
                 if (modern) agree()
@@ -284,10 +316,12 @@ class TuyaLan(
         private const val ASK_EVERYONE = 37
         private const val MAX = 8192
         /** For trying many keys one after another. */
-        private const val QUICK_MS = 1200
+        private const val QUICK_MS = 2000
+        private const val CONNECT_MS = 5000L
+        private const val FORGET_MS = 3_600_000L
         /** The same for every device. It only covers announcements, which hold no secrets. */
         private val shared = MessageDigest.getInstance("MD5").digest("yGAdlopoPVldABfn".toByteArray())
-        private val hello get() = pack6699(0, ASK_EVERYONE, """{"from":"app","ip":"0.0.0.0"}""".toByteArray(), shared)
+        private fun hello(from: InetAddress) = pack6699(0, ASK_EVERYONE, """{"from":"app","ip":"${from.hostAddress}"}""".toByteArray(), shared)
         private fun JsonObject.text(k: String) = (this[k] as? JsonPrimitive)?.contentOrNull
 
         private fun ecb(lock: Boolean, key: ByteArray, data: ByteArray, pad: Boolean = true): ByteArray = try {
