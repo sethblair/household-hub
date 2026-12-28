@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Send to Meals</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#12151a);--ink:light-dark(#111316,#f0f2f4);--mut:light-dark(#5a5f66,#a2abb5);--line:light-dark(#d9d9d4,#2c323a)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:400 18px/1.45 "Schibsted Grotesk",system-ui,sans-serif}
+main{max-width:40rem;padding:clamp(24px,7vw,72px);margin:0 auto}
+h1{font-size:clamp(32px,6vw,48px);line-height:1.05;letter-spacing:-.03em;margin:0 0 12px}h2{font-size:22px;margin:44px 0 6px}
+p{color:var(--mut);margin:0 0 20px}label{display:block;font-weight:600;margin:20px 0 6px}
+input{width:100%;font:inherit;padding:14px 0;border:0;border-bottom:3px solid var(--ink);background:none;color:inherit}
+#code{font-size:36px;font-weight:700;letter-spacing:.12em}:focus-visible{outline:3px solid #1f4fd8;outline-offset:3px}
+button{font:inherit;font-weight:600;min-height:52px;padding:0 24px;border:0;background:var(--ink);color:var(--bg);margin-top:24px;cursor:pointer}
+button.q{background:none;color:inherit;padding:0 8px;margin:0;text-decoration:underline;text-underline-offset:4px}
+.err{color:light-dark(#b01f37,#ff9aa8);font-weight:600;min-height:1.5em;margin:14px 0 0}
+ul{list-style:none;margin:0;padding:0}li{display:flex;flex-wrap:wrap;align-items:center;gap:12px;border-top:1px solid var(--line);min-height:64px}li div{flex:1 1 160px}li span{white-space:nowrap}small{color:var(--mut);display:block}
+.big{font-size:44px;font-weight:700;letter-spacing:.1em;margin:16px 0 0;color:var(--ink)}a{color:inherit}
+ol{margin:0;padding:0 0 0 1.4em}li{display:list-item;min-height:0;border:0;margin:0 0 14px;padding-left:6px}li::marker{font-weight:700}
+#q{display:block;width:min(320px,80vw);background:#fff;padding:16px;margin:24px 0}#u{font-size:16px}.btn{display:inline-block;font-weight:600;padding:13px 24px;background:var(--ink);color:var(--bg);text-decoration:none}[hidden]{display:none!important}
+</style></head><body><main>
+<h1>Send to Meals</h1><p>This phone can reach the tablet. Now add the button to its share menu, in Apple's Shortcuts app.</p>
+<label for="u">Your private address</label><input id="u" readonly><button id="c">Copy the address</button><p id="m" role="status" style="margin:10px 0 28px"></p>
+<ol><li>Copy the address above, then <a href="shortcuts://create-shortcut">open a new shortcut</a>.</li>
+<li>Search for <b>Get Contents of URL</b> and add it.</li>
+<li>Tap the info button and turn on <b>Show in Share Sheet</b>. A line that starts with <b>Receive</b> appears at the top. Tap what it receives and leave only <b>URLs</b> on.</li>
+<li>In Get Contents of, tap <b>URL</b> and paste the address. Right after it, with no space, add <b>Shortcut Input</b> from the row above the keyboard.</li>
+<li>Search for <b>Show Content</b> (older iPhones call it <b>Show Result</b>) and add it below.</li>
+<li>Name the shortcut <b>Send to Meals</b> and tap Done.</li></ol>
+<p>To use it, open a recipe, tap Share, then Send to Meals. The first time, the iPhone asks if it may connect. Tap Allow. Tailscale has to be on.</p>
+<p>Keep the address to yourself. It can only add recipe links, and you can remove it on the tablet under Devices.</p>
+<script>
+const $=i=>document.getElementById(i),u=$('u');u.value=location.origin+location.pathname+'?link=';
+// This page is not https, so the newer way to copy is not there.
+$('c').onclick=()=>{u.focus();u.setSelectionRange(0,u.value.length);let ok=false;try{ok=document.execCommand('copy')}catch{}$('m').textContent=ok?'Copied.':'Hold the address above and tap Copy.'};
+</script>
+</main></body></html>

@@ -109,11 +109,11 @@ class HubTest {
     private class Ctx(val client: HttpClient)
 
     // Runs the real server on a free port, so address checks see real addresses.
-    private fun hub(block: suspend Ctx.(Hub) -> Unit) = runBlocking {
+    private fun hub(recipes: Recipes = Recipes(), block: suspend Ctx.(Hub) -> Unit) = runBlocking {
         val web = File(dir, "web").apply { mkdirs() }
         File(web, "index.html").writeText("<script src=\"data.js\"></script><script>boot()</script>")
         File(dir, "secret.txt").writeText("secret")
-        val h = Hub(Store(File(dir, "data")), folder(web))
+        val h = Hub(Store(File(dir, "data")), folder(web), recipes = recipes)
         val server = embeddedServer(CIO, port = 0, host = "127.0.0.1") { h.install(this) }.start()
         val port = server.engine.resolvedConnectors().first().port
         val client = HttpClient(io.ktor.client.engine.cio.CIO) {
@@ -221,5 +221,40 @@ class HubTest {
             s.restore(mapOf("meals" to old, "dinners" to Json.parseToJsonElement(dated)))
             assertEquals(dated, s.all().getValue("dinners").value.toString())
         } finally { dir.deleteRecursively() }
+    }
+
+    @Test fun `a phone's share button can add recipe links and nothing else`() = hub(Recipes { u, _ -> if ("none" in u) Recipes.Page("text/html", "<p>".toByteArray()) else Recipes.Page("text/html", """<script type="application/ld+json">{"@type":"Recipe","name":"Mac &amp; cheese","recipeIngredient":["1 onion"]}</script>""".toByteArray()) }) { h ->
+        val (phone, key) = h.pairing.trust("Phone", Share.KIND); val screen = pair(h)
+        suspend fun send(q: String) = client.get("/send/$key?link=$q").bodyAsText()
+        suspend fun waiting() = (Json.parseToJsonElement(client.get("/api/docs") { header("Cookie", screen) }.bodyAsText()).jsonObject["mealin"]?.jsonObject?.get("value") as? JsonArray).orEmpty()
+        assertTrue("Copy the address" in client.get("/send/$key").bodyAsText())
+        assertEquals("Mac & cheese is on its way to Meals.", send("https://93.184.216.34/mac?a=1&b=2"))
+        assertEquals("https://93.184.216.34/mac?a=1&b=2", waiting().single().jsonObject["u"]!!.jsonPrimitive.content)
+        assertEquals("Mac & cheese is already in Meals.", send("https%3A%2F%2F93.184.216.34%2Fmac%3Fa%3D1%26b%3D2"))
+        assertTrue(send("https://93.184.216.34/none").startsWith("No recipe")); assertTrue(send("hello").startsWith("No link")); assertTrue(send("").startsWith("No link"))
+        for (u in listOf("https://127.0.0.1/", "https://192.168.1.1/", "https://100.90.1.2/", "http://localhost/")) assertTrue(send(u).startsWith("That link can't"), u)
+        assertEquals(1, waiting().size)
+        repeat(30) { send("https://93.184.216.34/$it") }; assertEquals(Share.MOST, waiting().size)
+
+        // The key is not a screen's, in the address or as a cookie, and a screen's key is not a phone's.
+        for (p in listOf("/api/docs", "/api/devices", "/api/recipe?url=https://93.184.216.34/", "/api/mac/status", "/api/changes")) assertEquals(HttpStatusCode.Unauthorized, client.get(p) { header("Cookie", "hub_device=$key") }.status, p)
+        assertEquals(HttpStatusCode.Unauthorized, client.post("/api/pair/code") { json("{}"); header("Cookie", "hub_device=$key") }.status)
+        assertEquals(HttpStatusCode.Unauthorized, client.post("/api/share") { json("{}") }.status)
+        assertEquals("/pair", client.get("/share").headers["Location"])
+        for (k in listOf(screen.substringAfter('='), "x", key.dropLast(1), sha(key))) assertEquals(HttpStatusCode.Forbidden, client.get("/send/$k?link=https://93.184.216.34/z").status)
+        for (p in listOf("/send/", "/send/$key/x", "/send/../api/docs", "/send/%2e%2e/api/docs", "/send//api/docs")) client.get(p).let { r -> assertTrue(r.status != HttpStatusCode.OK && "mealin" !in r.bodyAsText(), "$p ${r.status}") }
+        assertEquals(HttpStatusCode.Forbidden, client.get("/send/$key") { header("Host", "evil.example") }.status)
+        assertEquals(HttpStatusCode.OK, client.delete("/api/devices/${phone.id}") { json(""); header("Cookie", screen) }.status)
+        assertEquals(HttpStatusCode.Forbidden, client.get("/send/$key?link=https://93.184.216.34/late").status)
+    }
+    private fun sha(s: String) = java.security.MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }
+
+    @Test fun `the link is found in what a phone sends`() {
+        assertEquals("https://food.example/a?x=1&y=2", Share.link("https://food.example/a?x=1&y=2#steps"))
+        assertEquals("https://food.example/a", Share.link("Try%20this%20http://food.example/a%20tonight"))
+        assertEquals("https://food.example/a b".substringBefore(' '), Share.link("https%3A%2F%2Ffood.example%2Fa"))
+        assertEquals("https://food.example/cr%C3%A8me", Share.link("https://food.example/cr%C3%A8me"))
+        for (bad in listOf("", "food", "%", "%zz", "ftp://x.example/", "https://", "https://f.example/" + "a".repeat(3000))) assertNull(Share.link(bad), bad.take(30))
+        val (size, path) = Share.qr("http://100.127.255.254:8420/send/" + "a".repeat(64)); assertTrue(size in 21..177 && Regex("[Mhvz0-9 -]+").matches(path))
     }
 }

@@ -50,6 +50,10 @@ The hub writes every change to disk before it answers, so shared data, paired sc
 
 A routine sets several lights and plugs at once: at a time, around sunrise or sunset, or when someone taps Run. `/routines` works in any paired browser and on the tablet. The hub runs them itself (`Routines.kt`), so no screen has to be open. A device that fails gets one more try, and the page says which one did not respond. A time missed by more than ten minutes, such as during a power cut, is skipped. Sun times are calculated on the hub from the town chosen on the weather screen. Routines stay on the hub with the devices and are not in backups.
 
+## Recipes from a phone
+
+`/share` makes a key for one phone's share button and shows it as a code for the camera. The page it opens on the phone gives the steps for Apple's Shortcuts app. The button opens `/send/<key>?link=<page>`. The hub checks that the page holds a recipe and puts the link in `mealin` (`Share.kt`), and the next open screen turns it into a recipe. A key can only add recipe links. It is listed on the Devices page and can be removed there.
+
 ## Test
 
     gradle :hub:test

@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Recipes from a phone</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#12151a);--ink:light-dark(#111316,#f0f2f4);--mut:light-dark(#5a5f66,#a2abb5);--line:light-dark(#d9d9d4,#2c323a)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:400 18px/1.45 "Schibsted Grotesk",system-ui,sans-serif}
+main{max-width:40rem;padding:clamp(24px,7vw,72px);margin:0 auto}
+h1{font-size:clamp(32px,6vw,48px);line-height:1.05;letter-spacing:-.03em;margin:0 0 12px}h2{font-size:22px;margin:44px 0 6px}
+p{color:var(--mut);margin:0 0 20px}label{display:block;font-weight:600;margin:20px 0 6px}
+input{width:100%;font:inherit;padding:14px 0;border:0;border-bottom:3px solid var(--ink);background:none;color:inherit}
+#code{font-size:36px;font-weight:700;letter-spacing:.12em}:focus-visible{outline:3px solid #1f4fd8;outline-offset:3px}
+button{font:inherit;font-weight:600;min-height:52px;padding:0 24px;border:0;background:var(--ink);color:var(--bg);margin-top:24px;cursor:pointer}
+button.q{background:none;color:inherit;padding:0 8px;margin:0;text-decoration:underline;text-underline-offset:4px}
+.err{color:light-dark(#b01f37,#ff9aa8);font-weight:600;min-height:1.5em;margin:14px 0 0}
+ul{list-style:none;margin:0;padding:0}li{display:flex;flex-wrap:wrap;align-items:center;gap:12px;border-top:1px solid var(--line);min-height:64px}li div{flex:1 1 160px}li span{white-space:nowrap}small{color:var(--mut);display:block}
+.big{font-size:44px;font-weight:700;letter-spacing:.1em;margin:16px 0 0;color:var(--ink)}a{color:inherit}
+ol{margin:0;padding:0 0 0 1.4em}li{display:list-item;min-height:0;border:0;margin:0 0 14px;padding-left:6px}li::marker{font-weight:700}
+#q{display:block;width:min(320px,80vw);background:#fff;padding:16px;margin:24px 0}#u{font-size:16px}.btn{display:inline-block;font-weight:600;padding:13px 24px;background:var(--ink);color:var(--bg);text-decoration:none}[hidden]{display:none!important}
+</style></head><body><main>
+<p><a href="/">Back to home</a></p><h1>Recipes from a phone</h1>
+<p>Add a button to an iPhone's share menu that sends a recipe page straight to Meals. You set it up once for each phone.</p>
+<button id="go">Show the code</button>
+<div id="s" hidden><svg id="q" role="img" aria-label="Code for the phone's camera" shape-rendering="crispEdges"><path fill="#000"/></svg>
+<ol><li>Turn on Tailscale on the phone.</li><li>Point the phone's camera at this code and open the page it finds.</li><li>Follow the steps on the phone.</li></ol>
+<p>The button can only add recipe links. It can't see anything else here. You can remove it under <a href="/devices">Devices</a>.</p></div>
+<p class="err" id="e" role="status"></p>
+<script>
+const $=i=>document.getElementById(i);
+$('go').onclick=async()=>{$('go').disabled=true;$('e').textContent='';try{const r=await fetch('/api/share',{method:'POST',headers:{'X-Hub':'1','Content-Type':'application/json'},body:'{}'}),j=await r.json();
+if(r.status===401)return location.replace('/pair');if(r.status===503){$('e').textContent='A phone can’t reach the tablet yet. Install Tailscale on the tablet, sign in, then try again.';return}if(!r.ok)throw 0;
+$('q').setAttribute('viewBox',`0 0 ${j.size} ${j.size}`);$('q').firstChild.setAttribute('d',j.path);$('s').hidden=false;$('go').hidden=true}catch{$('e').textContent='The hub did not answer. Try again.'}finally{$('go').disabled=false}};
+</script>
+</main></body></html>

@@ -13,6 +13,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.serialization.json.*
 import java.io.File
 
@@ -72,7 +73,9 @@ class Hub(private val store: Store, private val web: (String) -> ByteArray?, val
                 call.fail(HttpStatusCode.Forbidden, "missing X-Hub header")
                 return@intercept finish()
             }
-            val device = pairing.deviceFor(call.request.cookies[COOKIE])
+            // A phone's share button has no cookie. Its key is in the address and is checked there, and it opens nothing else.
+            if (path.startsWith("/send/")) return@intercept
+            val device = pairing.deviceFor(call.request.cookies[COOKIE])?.takeIf { it.kind != Share.KIND }
             if (device != null) {
                 // The Mac app may only hand over what was chosen there. It cannot read the household's data, and screens cannot pose as it.
                 val macPath = path.startsWith("/api/mac/")
@@ -94,6 +97,24 @@ class Hub(private val store: Store, private val web: (String) -> ByteArray?, val
             get("/calendar") { call.page("calendar.html") }
             get("/update") { call.page("update.html") }
             get("/routines") { call.page("routines.html") }
+            get("/share") { call.page("share.html") }
+
+            // A new key for one phone's share button, as a code for that phone's camera.
+            post("/api/share") {
+                val address = Network.ownAddresses().firstOrNull() ?: return@post call.fail(HttpStatusCode.ServiceUnavailable, "Tailscale is not connected on the device that runs the hub.")
+                val key = pairing.trust("Share button on a phone", Share.KIND).second
+                val (size, path) = Share.qr("http://$address:${call.request.local.localPort}/send/$key")
+                call.send(buildJsonObject { put("size", size); put("path", path) })
+            }
+            // Without a link this shows the phone how to set up its button. With one it is the button itself. A phone shows
+            // the words of the answer, so they say what happened and the status stays 200 once the key is right.
+            get("/send/{key}") {
+                val phone = pairing.deviceFor(call.parameters["key"])?.takeIf { it.kind == Share.KIND }
+                    ?: return@get call.respondText("This share button was removed. Set it up again on the tablet.", status = HttpStatusCode.Forbidden)
+                val sent = call.request.queryString()
+                if (!sent.startsWith("link=")) return@get call.page("send.html")
+                call.respondText(receive(phone, sent.removePrefix("link=")))
+            }
 
             post("/api/pair") {
                 val b = call.json()
@@ -311,7 +332,32 @@ class Hub(private val store: Store, private val web: (String) -> ByteArray?, val
         }
     }
 
-    /** Changes a list that the Mac fills, again if a screen saved it meanwhile. */
+    private val reading = Semaphore(2)
+
+    /** Takes in a recipe link from a phone. Returns what to tell the person. */
+    private suspend fun receive(phone: Device, sent: String): String {
+        val url = Share.link(sent) ?: return "No link came with that. Share the recipe's web page."
+        if (!reading.tryAcquire()) return "Still reading the last one. Try again in a moment."
+        try {
+            if (!withContext(Dispatchers.IO) { Recipes.allowed(url) }) return "That link can't be used. Share a recipe from a public website."
+            val found = runCatching { recipes.read(url) }.getOrElse { return "That website didn't let the tablet read the page." }
+                ?: return "No recipe was found on that page."
+            val title = Share.title(found["name"])
+            // Removed on the Devices page while the website was answering.
+            if (store.devices().none { it.id == phone.id }) return "This share button was removed."
+            var full = false; var there = false
+            withContext(Dispatchers.IO) {
+                swap(Share.DOC) { l ->
+                    full = l.size >= Share.MOST; val more = if (full) null else Share.add(l, store.all()["recipes"]?.value, url, title)
+                    there = !full && more == null
+                    more ?: JsonArray(l)
+                }
+            }
+            return if (full) "Too many recipes are waiting. Open the tablet first." else if (there) "$title is already in Meals." else "$title is on its way to Meals."
+        } finally { reading.release() }
+    }
+
+    /** Changes a list that the Mac or a phone fills, again if a screen saved it meanwhile. */
     private fun swap(key: String, change: (List<JsonElement>) -> JsonArray) {
         while (true) {
             val d = store.all()[key]

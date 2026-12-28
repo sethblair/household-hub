@@ -1,6 +1,7 @@
 // Meals: the week's dinners, recipes from this tablet and from the web, one shopping list, prep ahead, and a cooking view.
 // Loads after app.js, timer.js and settings.js. It replaces mealV, setDinner and the home block, and changes no other file.
 // Shared state:  S.dinners [{id: date, t: name, r: recipe id, n: servings, done}]   S.recipes [recipes kept from the web or typed in]
+//                S.mealin [{id, u: link, t: name}] links a phone shared, until a screen has read them
 //                S.mfav [recipe ids]   S.shopck [{id: ingredient, d: [dates it was bought for]}]   S.mealck [{id: prep task}]   S.mealp {kitchen settings}
 // Recipe sources are the entries of SRC. Links from any website are read by the hub at /api/recipe, because a web page may not read another site.
 const ML={tab:'week',off:0,open:null,for:null,q:'',cat:'For you',days:7,y:{},cache:{},lists:{},net:'',was:'',n:null,seq:0};
@@ -164,7 +165,7 @@ g.innerHTML=(here.length?`<div class="mlgr">${tiles(here)}</div>`:'')
 +(web.length?`<h2>From the web</h2><div class="mlgr">${tiles(web)}</div>${no&&web.some(r=>r.lite)?'<p class="dim mlm">Web results are checked against your kitchen settings when you open them.</p>':''}`:'')
 +(!k?'':ML.net==='wait'?`<h2>${wt('Looking online')}</h2><div class="mlgr">${skel(4,'mlt')}</div>`:ML.net==='off'?`<p class="dim mlm" role="status">Online recipes can’t be reached from here right now${here.length?', so these are the ones already in the app':''}.</p>`:'')
 +(!here.length&&!web.length&&ML.net!=='wait'?`<div class="mlm"><h2>${ML.cat==='Saved'&&!ML.q?'Nothing saved yet':'Nothing found'}</h2><p class="dim">${ML.cat==='Saved'&&!ML.q?'Tap the heart on a recipe to keep it here.':'Try a shorter word, or add a recipe of your own.'}</p></div>`:'')}
-function linkSheet(own){sheet(`${hd('Add a recipe')}<form id="mllf"><label for="mll-u">Link to a recipe on any website</label><input id="mll-u" type="text" inputmode="url" autocapitalize="off" placeholder="https://" autocomplete="off"><div class="row" style="margin-top:16px"><button class="btn">Get recipe</button></div><p id="mll-s" class="dim" role="status" style="margin-top:12px"></p></form>
+function linkSheet(own){sheet(`${hd('Add a recipe')}<form id="mllf"><label for="mll-u">Link to a recipe on any website</label><input id="mll-u" type="text" inputmode="url" autocapitalize="off" placeholder="https://" autocomplete="off"><div class="row" style="margin-top:16px"><button class="btn">Get recipe</button></div><p id="mll-s" class="dim" role="status" style="margin-top:12px"></p></form>${window.HUB?'<p class="dim" style="margin-top:20px">Found one on your phone? Send it here from the phone’s share menu.</p><button class="btn q" style="margin-top:12px" data-act="mlphone">Set up a phone</button>':''}
 <h2 style="margin:24px 0 0">Or type it in</h2><form id="mlof"><label for="mlo-t">Name</label><input id="mlo-t" required maxlength="80" autocomplete="off"><div class="two"><div><label for="mlo-n">Serves</label><input id="mlo-n" type="number" min="1" max="24" value="${esc(mlSet().n)}"></div><div><label for="mlo-m">Minutes</label><input id="mlo-m" type="number" min="1" max="999" value="30"></div></div><label for="mlo-i">Ingredients, one on each line</label><textarea id="mlo-i" rows="6" required placeholder="1 lb ground beef&#10;2 onions, chopped"></textarea><label for="mlo-s">Steps, one on each line</label><textarea id="mlo-s" rows="6"></textarea><div class="row act" style="margin-top:20px"><button class="btn">Save recipe</button></div></form>`);$('#mll-u').focus()}
 
 /* one recipe */
@@ -247,7 +248,7 @@ mlset(v){const i=v.indexOf('|'),k=v.slice(0,i),r=rec(v.slice(i+1));if(!r)return;
 mlopen(id){if(rec(id))mlGo({open:id,from:ML.tab,n:null},1)},mlback(){mlGo({open:null,n:null})},
 mlcat(c){ML.q='';ML.cat=c;$('#mlq').value='';$$('.mlk .btn').forEach(b=>{const on=b.dataset.id===c;b.className='btn '+(on?'on':'q');b.setAttribute('aria-pressed',on)});webList();play($('#mlg'),[{opacity:0},{opacity:1}],{duration:260})},
 async mlrand(x,b){const no=mlSet().no;b?.classList.add('busy');try{for(let i=0;i<5;i++){const r=await SRC.mealdb.random();if(r&&!r.tags.includes('Dessert')&&!mlClash(r).length){ML.cache[r.id]=r;return ACT.mlopen(r.id)}}throw 0}catch{const v=ML_BUILTIN.filter(r=>!mlClash(r).length&&r.id!==ML.last);const r=v[Math.random()*v.length|0];if(r){ML.last=r.id;ACT.mlopen(r.id)}else toast('No recipe fits your kitchen settings')}finally{b?.classList.remove('busy')}},
-mllink:()=>linkSheet(),mlfav(){const r=rec(ML.open),on=isFav(r.id);if(!on)mlKeep(r);else ML.cache[r.id]=r;S.mfav=on?S.mfav.filter(x=>x!==r.id):[...S.mfav||[],r.id];mlTidy();save();render();if(!on)play($('.mlv svg'),[{scale:.6},{scale:1.25,offset:.5},{scale:1}],{duration:380})},
+mllink:()=>linkSheet(),mlphone(){location.href='/share'},mlfav(){const r=rec(ML.open),on=isFav(r.id);if(!on)mlKeep(r);else ML.cache[r.id]=r;S.mfav=on?S.mfav.filter(x=>x!==r.id):[...S.mfav||[],r.id];mlTidy();save();render();if(!on)play($('.mlv svg'),[{scale:.6},{scale:1.25,offset:.5},{scale:1}],{duration:380})},
 mlplan(){const r=rec(ML.open);ML.for?ACT.mlset(ML.for+'|'+r.id):planSheet(r)},
 mln(d){const r=rec(ML.open),c=+$('.mlih b').textContent.match(/\d+/)[0],n=Math.max(1,Math.min(24,c+ +d));ML.n=n;const v=dinners().filter(x=>x.t&&recOf(x)?.id===r.id&&x.id>=key(new Date()));if(v.length){v.forEach(x=>x.n=n);save()}render()},
 mldel(){const r=rec(ML.open),o=[S.recipes,S.mfav,JSON.stringify(dinners())];S.recipes=kept().filter(x=>x!==r);S.mfav=(S.mfav||[]).filter(x=>x!==r.id);save();ACT.mlback();toast('Recipe deleted','Undo',()=>{[S.recipes,S.mfav]=o;save();render()})},
@@ -267,6 +268,16 @@ if(id==='mllf'){const say=t=>{const s=$('#mll-s');if(s)s.textContent=t};let u=v(
 if(!window.HUB)return say('Links open once the app is on your tablet. This preview can’t read other websites, but you can type a recipe in below.');$('#mll-s').innerHTML=wt('Reading the page');
 try{const a=await fetch('/api/recipe?url='+encodeURIComponent(u));if(a.status===404)return say('No recipe was found on that page. You can type it in below.');if(!a.ok)throw 0;const r=fromSchema(await a.json(),u);if(!r)return say('No recipe was found on that page. You can type it in below.');r.img=await shrink(r.img);S.recipes=[...kept(),r];save();if(!$('#mllf'))return toast(`${r.t} is saved`);closeSheet();mlGo({tab:'find',open:r.id},1)}catch{say('That page can’t be reached right now.')}}});
 {let t;document.addEventListener('input',e=>{if(e.target.id!=='mlq')return;ML.q=e.target.value.trim();$$('.mlk .btn').forEach(b=>b.className='btn '+(!ML.q&&b.dataset.id===ML.cat?'on':'q'));clearTimeout(t);ML.seq++;ML.net=ML.q?'wait':'';mlGrid();t=setTimeout(webList,ML.q?550:0)})}
+
+/* links shared from a phone */
+// The hub has checked that each one holds a recipe. Every screen may read it, so the recipe's id comes from the link's.
+{const wait={};let busy=false;const drop=id=>{S.mealin=(S.mealin||[]).filter(x=>x.id!==id)};
+const read=async()=>{if(!window.HUB||HUB.offline||busy||document.hidden||!Array.isArray(S.mealin))return;const x=S.mealin.find(x=>!(wait[x.id]?.at>Date.now()));if(!x)return;busy=true;const id='u-'+x.id;
+try{if(!kept().some(r=>r.id===id)){const a=await fetch('/api/recipe?url='+encodeURIComponent(x.u)),r=a.ok?fromSchema(await a.json(),x.u):null;if(!r)throw 0;r.id=id;r.img=await shrink(r.img);
+if(!kept().some(r=>r.id===id))S.recipes=[...kept(),r];toast(`${r.t} is in Meals`,'Open',()=>{Object.assign(ML,{tab:'find',open:id,for:null,n:null});go('meals')})}
+drop(x.id);save();if(cur==='meals'&&ML.tab==='find'&&!ML.open)mlGrid()}
+catch{const n=(wait[x.id]?.n||0)+1;wait[x.id]={n,at:Date.now()+Math.min(60,2**n)*3e4};if(n>7){drop(x.id);save();toast(`${x.t||'A shared recipe'} couldn’t be read. Share it again.`)}}
+finally{busy=false}};setInterval(read,3000)}
 
 /* home block and credits */
 BODY.meals=el=>{const d=dinAt(key(new Date())),r=recOf(d);el.innerHTML=r?`<button class="h-photo mlhb" data-act="mlhome0" aria-label="Dinner tonight: ${esc(d.t)}">${rPic(r)}<span class="capt"><small>Dinner tonight</small>${esc(d.t)}</span></button>`:`<button class="h-note" style="background:#b9e3a5" data-act="mlhome0"><span>Dinner tonight</span><h2>${esc(d?.t||'Nothing planned')}</h2></button>`};
