@@ -30,6 +30,16 @@ This signs the app and writes `latest.json`. Put `latest.json` at the top of the
 
 The tablet reads `latest.json` from that branch every hour. It accepts only a newer version with the same signature, or one that shows the old key handed over to a new one. A person taps Install, or chooses overnight updates. A paired browser can also send a build on the App version page. If the app fails to open three times, a rescue screen in a separate process takes over, and it installs a newer version by itself.
 
+## Run it on a home server
+
+`server/README.md` has the steps. `hub server` listens on 127.0.0.1 only, and Tailscale Serve hands it requests over https. It refuses anything that did not come through Serve from a named Tailscale user, or that came through Funnel. No caller counts as the hub's own device there, so iCloud is connected with `hub icloud` and a first screen is let in with `hub code`, both typed on the server. Secrets are locked with a key file that must sit outside the data folder.
+
+Over https a browser can install the hub as an app. `sw.js` keeps the page files, never `/api/`, so the app opens while the server is off. The screen then shows its own last copy, keeps changes, and merges them when the hub is back. Removing a screen makes it drop that copy the next time it reaches the hub.
+
+    node test/served.cjs        # needs Playwright and openssl
+
+Only one hub at a time may run a household. Two would both run its routines and both write to its calendar.
+
 ## Calendar
 
 The hub talks to iCloud's calendar service itself, because some tablets have no calendar store. Someone signs in on the hub's own device with an app-specific password, which is locked with a key Android keeps, sent only to Apple's calendar servers and left out of backups. Only the one chosen calendar is read or changed. Plain, repeating and all-day events can be changed. Events that a screen cannot change safely, such as those with guests, are only shown. Titles, places, times and notes are kept in step. Tags and colors stay in the hub (`eventTags`, by event UID). A delete waits 20 seconds for Undo, and if more than five events vanish from a screen at once they are put back.
@@ -66,6 +76,7 @@ A routine sets several lights and plugs at once: at a time, around sunrise or su
 ## Security
 
 - The hub answers only its own device and devices on the household's Tailscale network, which encrypts the traffic. Other devices on the Wi-Fi are refused.
+- On a home server the same rule is kept by listening on 127.0.0.1 behind Tailscale Serve. Funnel must stay off, and is refused.
 - Every screen is paired with a one-time code and gets its own key. Only a hash of the key is stored. Removing a screen locks it out.
 - Wiz, Govee and Smart Life device addresses and keys stay on the hub. Keys are locked, never shown again and never in backups. The Tuya access details are used once and not kept. The Smart Life messages follow what the TinyTuya project (MIT) documented.
 - Backups are encrypted with AES-256-GCM using a password you choose. They leave out paired screens and provider keys.

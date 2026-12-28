@@ -51,7 +51,7 @@ const idle=()=>!down&&document.querySelector('#sheet').hidden&&document.querySel
 let lastTouch=0;
 for(const t of['pointerdown','pointerup','pointercancel'])addEventListener(t,()=>{down=t==='pointerdown';lastTouch=Date.now()},true);
 const badge=document.createElement('div');badge.id='hub-off';badge.setAttribute('role','status');badge.hidden=true;
-badge.style.cssText='position:fixed;left:50%;bottom:10px;transform:translateX(-50%);background:#111316;color:#fff;padding:8px 14px;font:600 14px/1.3 inherit;z-index:50;pointer-events:none';
+badge.style.cssText='position:fixed;left:50%;bottom:'+(innerWidth<700?96:10)+'px;transform:translateX(-50%);background:#111316;color:#fff;padding:8px 14px;font:600 14px/1.3 inherit;z-index:50;pointer-events:none';
 badge.textContent='Not connected to the hub. Changes are kept here for now.';document.body.append(badge);
 // Pictures from the household's album. The list is shared; the files stay on the hub.
 const album=()=>{const v=(S.photos||[]).map(p=>({id:p.id,url:'/api/photos/'+encodeURIComponent(p.id),w:p.w,h:p.h,at:p.t,al:'',t:new Date(p.t).toLocaleDateString(undefined,{day:'numeric',month:'long',year:'numeric'})}));
@@ -60,8 +60,10 @@ const online=on=>{HUB.offline=!on;badge.hidden=on};
 const soon=(ms=300)=>{clearTimeout(timer);timer=setTimeout(sync,ms)};
 async function sync(){
 if(busy){again=true;return}busy=true;
-try{const r=await fetch('/api/docs');if(r.status===401)return location.replace('/pair');if(!r.ok)throw 0;
-const docs=await r.json();online(true);
+try{const r=await fetch('/api/docs');if(r.status===401)return HUB.out();if(!r.ok)throw 0;
+const docs=await r.json();if(HUB.offline)listen();online(true);
+// It opened without the hub and without a copy, so it only has made-up samples. Those must not reach the household.
+if(HUB.blank)return location.reload();
 let changed=false,waiting=false;
 // Dinners are shared by date. The old undated list never leaves this screen.
 if(typeof dinners==='function'){dinners();delete S.meals}
@@ -79,7 +81,7 @@ if(S[k]!==undefined&&!same(S[k],HUB.base[k])){const v=copy(S[k]);
 const p=await fetch('/api/docs/'+k,{method:'PUT',headers:head,body:JSON.stringify({rev:HUB.rev[k]||0,value:v})});
 if(p.ok){HUB.base[k]=v;HUB.rev[k]=(await p.json()).rev}
 else if(p.status===409)again=true;
-else if(p.status===401)return location.replace('/pair');
+else if(p.status===401)return HUB.out();
 else throw 0}}
 if(changed){syncTags();album();localSet.call(localStorage,HUB.KEY,JSON.stringify(S));if(cur==='board')B.v=null;render()}
 if(waiting)soon(1500);
@@ -87,7 +89,7 @@ unsent();await keepLook();
 }catch{online(false);soon(5000)}
 finally{busy=false;if(again){again=false;soon(50)}}}
 // Remembers what the hub does not have yet, and what it was before, in case this screen restarts first.
-function unsent(){const u={};for(const k of Object.keys(S))if(!HUB.own.has(k)&&S[k]!==undefined&&!same(S[k],HUB.base[k]))u[k]={base:HUB.base[k],rev:HUB.rev[k]||0};
+function unsent(){if(HUB.blank)return;const u={};for(const k of Object.keys(S))if(!HUB.own.has(k)&&S[k]!==undefined&&!same(S[k],HUB.base[k]))u[k]={base:HUB.base[k],rev:HUB.rev[k]||0};
 try{if(Object.keys(u).length)localSet.call(localStorage,'hub-unsent',JSON.stringify(u));else localStorage.removeItem('hub-unsent')}catch{}}
 // What is this screen's own goes to the hub too, for this screen only.
 async function keepLook(){const L=HUB.look,values={},pages={};for(const k of HUB.own)if(S[k]!==undefined)values[k]=S[k];
@@ -97,7 +99,7 @@ const r=await fetch('/api/look',{method:'PUT',headers:head,body:now});if(!r.ok)r
 L.sent=now;L.rev=(await r.json()).rev;localSet.call(localStorage,'hub-look',L.rev)}
 // The app saves to localStorage after every change. That is the cue to share it.
 const localSet=Storage.prototype.setItem;
-Storage.prototype.setItem=function(k,v){localSet.call(this,k,v);if(this===localStorage&&(k===HUB.KEY||HUB.look.pages.includes(k))){if(k===HUB.KEY)unsent();soon()}};
+Storage.prototype.setItem=function(k,v){if(HUB.gone&&this===localStorage)return;localSet.call(this,k,v);if(this===localStorage&&(k===HUB.KEY||HUB.look.pages.includes(k))){if(k===HUB.KEY)unsent();soon()}};
 // A page for the hub in the app's own Settings.
 if(typeof SECS!=='undefined'){SECS.splice(-1,0,['hub','Screens and backup','house']);
 PAGE.hub=()=>sRow('Calendar','Choose the one household calendar to show','<button class="btn" onclick="pageOpen(\'/calendar\')">Open</button>')+sRow('Connected screens','Add a phone or computer, or remove one','<button class="btn" onclick="pageOpen(\'/devices\')">Manage</button>')+sRow('Recipes from a phone','Add a share button to an iPhone','<button class="btn q" onclick="pageOpen(\'/share\')">Set up</button>')+sRow('Backup','One file, locked with a password','<button class="btn q" onclick="pageOpen(\'/devices#b\')">Open</button>')+sRow('App version','See what this tablet runs, and update it','<button class="btn q" onclick="pageOpen(\'/update\')">Open</button>')+'<p class="dim">Events, reminders, notes and tags are shared by every connected screen. Theme, screensaver, sound, rail and home layout belong to this screen only. To use the same ones as another screen, open Manage.</p>'}
@@ -106,7 +108,9 @@ if(window.TabletScreen){let told;const look=async()=>{try{const u=await(await fe
 // For the calendar screen: when the household calendar last answered, and a way to ask it now.
 // Both give {connected, synced, problem}: `synced` is a time in ms, or 0 before the first answer.
 HUB.calendar={state:()=>ask('state'),refresh:async()=>{const r=await ask('refresh',{method:'POST',headers:head,body:'{}'});soon(0);return r}};
-async function ask(what,o){const r=await fetch('/api/calendar/'+what,o);if(r.status===401)location.replace('/pair');if(!r.ok)throw Error('The hub did not answer. Try again.');return r.json()}
+async function ask(what,o){const r=await fetch('/api/calendar/'+what,o);if(r.status===401)HUB.out();if(!r.ok)throw Error('The hub did not answer. Try again.');return r.json()}
 let es;const listen=()=>{es?.close();es=new EventSource('/api/changes');es.onmessage=()=>soon(50);es.onerror=()=>soon(2000)};
-listen();addEventListener('online',listen);document.addEventListener('visibilitychange',()=>{if(!document.hidden)soon(50)});
+listen();if(HUB.offline){online(false);soon(1000)}addEventListener('online',listen);document.addEventListener('visibilitychange',()=>{if(!document.hidden)soon(50)});
+// Only over https, which is the home server. The tablet's own hub is always there when its screen is.
+if(location.protocol==='https:')navigator.serviceWorker?.register('/sw.js').catch(()=>{});
 })();

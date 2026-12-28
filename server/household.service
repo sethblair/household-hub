@@ -1,0 +1,48 @@
+# The household hub on a Linux home server. Goes in /etc/systemd/system/.
+[Unit]
+Description=Household hub
+After=network-online.target tailscaled.service
+Wants=network-online.target
+
+[Service]
+User=household
+Group=household
+ExecStart=/opt/household/bin/hub server /var/lib/household/data /opt/household/web 8420 /etc/household/key
+Environment=JAVA_OPTS=-Xmx512m
+StateDirectory=household
+StateDirectoryMode=0700
+UMask=0077
+Restart=always
+RestartSec=5
+# Java stops with 143 when it is asked to stop.
+SuccessExitStatus=143
+
+# The hub can write its own data and nothing else.
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+NoNewPrivileges=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+ProtectProc=invisible
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+RemoveIPC=true
+# Lights are found by their network interface, so it needs netlink as well as plain internet sockets.
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+MemoryMax=1G
+
+[Install]
+WantedBy=multi-user.target

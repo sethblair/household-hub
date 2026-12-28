@@ -38,7 +38,7 @@ const call=async(u,m,b)=>{const r=await fetch(u,{method:m,headers:H,body:b&&JSON
 const plural=n=>n===1?'1 event was':n+' events were';
 async function show(){const s=await(await call('/api/calendar','GET')).json(),cs=s.calendars||[],on=cs.find(c=>c.id===s.chosen);
 const here=s.supported&&!s.allowed&&s.local_device;
-$('now').textContent=!s.supported?'This hub has no calendar connection.':!s.allowed?(here?'Connect your iCloud account, then choose the one household calendar.':'Open this page on the tablet itself to connect iCloud.'):on?`Connected to ${on.name}. Last checked ${s.synced?new Date(s.synced).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}):'just now'}.`:cs.length?'Choose the household calendar.':'No calendars were found.';
+$('now').textContent=!s.supported?'This hub has no calendar connection.':!s.allowed?(here?'Connect your iCloud account, then choose the one household calendar.':location.protocol==='https:'?'Connect iCloud on the server itself, with the hub icloud command.':'Open this page on the tablet itself to connect iCloud.'):on?`Connected to ${on.name}. Last checked ${s.synced?new Date(s.synced).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}):'just now'}.`:cs.length?'Choose the household calendar.':'No calendars were found.';
 $('in').hidden=!here;$('pick').hidden=!cs.length;$('out').hidden=!s.allowed;
 $('rf').hidden=!on;$('old').hidden=!s.local;$('ot').textContent=`${plural(s.local)} added here before the calendar was connected. So far only this app shows ${s.local===1?'it':'them'}.`;say(s.problem);
 $('l').replaceChildren(...cs.map(c=>{const li=document.createElement('li'),t=document.createElement('div'),m=document.createElement('small'),b=document.createElement('button'),me=c.id===s.chosen;

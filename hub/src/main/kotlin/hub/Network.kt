@@ -34,4 +34,12 @@ object Network {
             .let { if (it.count { c -> c == ':' } == 1) it.substringBefore(':') else it }
         return h == "localhost" || h.endsWith(".ts.net") || ('.' !in h && ':' !in h && h.isNotEmpty() && !h.all(Char::isDigit)) || allowed(h)
     }
+
+    /**
+     * Behind Tailscale Serve every request comes from this computer, so the address says nothing. Serve names the Tailscale user
+     * itself, removes a name the caller made up, and marks what came from the public internet through Funnel.
+     */
+    fun served(header: (String) -> String?): Boolean =
+        !header("Tailscale-User-Login").isNullOrBlank() && header("Tailscale-Funnel-Request") == null &&
+            header("Host").orEmpty().lowercase().removeSuffix(":443").endsWith(".ts.net")
 }

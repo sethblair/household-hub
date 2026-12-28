@@ -1,0 +1,13 @@
+// Tailscale access rules: anything not listed is refused.
+// Before saving, check that no other device relies on Tailscale's default "everything may reach everything" rule.
+{
+	"tagOwners": {"tag:home-server": ["autogroup:owner", "autogroup:admin"]},
+	"grants": [
+		// Everyone in the household's Tailscale may open the app. Pairing still decides who sees the data.
+		{"src": ["autogroup:member"], "dst": ["tag:home-server"], "ip": ["tcp:443"]},
+		// Only the owner may manage the server over SSH.
+		{"src": ["autogroup:owner", "autogroup:admin"], "dst": ["tag:home-server"], "ip": ["tcp:22"]},
+		// Until the move: people's own devices may reach the tablet's hub, when it belongs to the same person.
+		{"src": ["autogroup:member"], "dst": ["autogroup:self"], "ip": ["tcp:8420"]},
+	],
+}

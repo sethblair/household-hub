@@ -33,7 +33,13 @@ private const val CSP = "default-src 'self'; script-src 'self' 'unsafe-inline'; 
     "connect-src 'self' https://api.open-meteo.com https://air-quality-api.open-meteo.com https://geocoding-api.open-meteo.com https://api.weather.gov https://www.themealdb.com https://en.wikibooks.org; " +
     "frame-ancestors 'self'; base-uri 'none'; form-action 'self'; object-src 'none'"
 
-class Hub(private val store: Store, private val web: (String) -> ByteArray?, val pairing: Pairing = Pairing(store), private val pollen: Pollen = Pollen(), private val recipes: Recipes = Recipes(), port: CalendarPort? = null, photosDir: File? = null, private val house: House? = null, private val update: UpdatePort? = null) {
+/** What a phone or computer needs to install the hub as an app. */
+private val APP_FILES = mapOf("/app.webmanifest" to ContentType("application", "manifest+json"), "/icon-192.png" to ContentType.Image.PNG, "/icon-512.png" to ContentType.Image.PNG, "/icon-180.png" to ContentType.Image.PNG)
+private const val APP_HEAD = "<link rel=\"manifest\" href=\"/app.webmanifest\">\n<link rel=\"apple-touch-icon\" href=\"/icon-180.png\">\n<meta name=\"apple-mobile-web-app-capable\" content=\"yes\">\n<meta name=\"apple-mobile-web-app-title\" content=\"Household\">\n"
+
+class Hub(private val store: Store, private val web: (String) -> ByteArray?, val pairing: Pairing = Pairing(store), private val pollen: Pollen = Pollen(), private val recipes: Recipes = Recipes(), port: CalendarPort? = null, photosDir: File? = null, private val house: House? = null, private val update: UpdatePort? = null,
+    /** True on a home server, where Tailscale Serve hands over every request from this same computer. */
+    private val served: Boolean = false) {
     val cookieName get() = COOKIE
     private val changes = MutableSharedFlow<String>(extraBufferCapacity = 64, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
@@ -62,6 +68,14 @@ class Hub(private val store: Store, private val web: (String) -> ByteArray?, val
             res.append("Referrer-Policy", "no-referrer")
             res.append("Cache-Control", "no-store")
 
+            if (served) {
+                // Over https only from here on, so a phone never sends its key to this name without encryption.
+                res.append("Strict-Transport-Security", "max-age=31536000")
+                if (!Network.served(call.request.headers::get)) {
+                    call.respondText("Open this page through the household's private network.", status = HttpStatusCode.Forbidden)
+                    return@intercept finish()
+                }
+            }
             // Both ends: who is asking, and which of this device's addresses they asked. Only this device and the private network count.
             if (!Network.allowed(call.request.origin.remoteAddress) || !Network.allowed(call.request.local.localAddress) || !Network.allowedHost(call.request.headers["Host"] ?: "")) {
                 call.respondText("Open this page through the household's private network.", status = HttpStatusCode.Forbidden)
@@ -86,7 +100,8 @@ class Hub(private val store: Store, private val web: (String) -> ByteArray?, val
                 }
                 call.attributes.put(DeviceKey, device)
             }
-            else if (path != "/pair" && path != "/api/pair") {
+            // A browser asks for the app's name and icon without its key. They say nothing about the household.
+            else if (path != "/pair" && path != "/api/pair" && path !in APP_FILES) {
                 if (api) call.fail(HttpStatusCode.Unauthorized, "not paired") else call.respondRedirect("/pair")
                 return@intercept finish()
             }
@@ -94,6 +109,9 @@ class Hub(private val store: Store, private val web: (String) -> ByteArray?, val
 
         app.routing {
             get("/pair") { call.page("pair.html") }
+            APP_FILES.forEach { (path, type) -> get(path) { call.respondBytes(resource(path.drop(1))!!, type) } }
+            // Keeps the app's own files in the browser, so it opens while the server is off.
+            get("/sw.js") { call.respondBytes(resource("sw.js")!!, ContentType.Application.JavaScript) }
             get("/devices") { call.page("devices.html") }
             get("/calendar") { call.page("calendar.html") }
             get("/update") { call.page("update.html") }
@@ -102,9 +120,9 @@ class Hub(private val store: Store, private val web: (String) -> ByteArray?, val
 
             // A new key for one phone's share button, as a code for that phone's camera.
             post("/api/share") {
-                val address = Network.ownAddresses().firstOrNull() ?: return@post call.fail(HttpStatusCode.ServiceUnavailable, "Tailscale is not connected on the device that runs the hub.")
+                val address = call.address() ?: return@post call.fail(HttpStatusCode.ServiceUnavailable, "Tailscale is not connected on the device that runs the hub.")
                 val key = pairing.trust("Share button on a phone", Share.KIND).second
-                val (size, path) = Share.qr("http://$address:${call.request.local.localPort}/send/$key")
+                val (size, path) = Share.qr("$address/send/$key")
                 call.send(buildJsonObject { put("size", size); put("path", path) })
             }
             // Without a link this shows the phone how to set up its button. With one it is the button itself. A phone shows
@@ -122,13 +140,12 @@ class Hub(private val store: Store, private val web: (String) -> ByteArray?, val
                 val kind = if (b.text("kind") == "mac") "mac" else "screen"
                 val done = pairing.redeem(b.text("code"), b.text("name"), kind)
                     ?: return@post call.fail(HttpStatusCode.Forbidden, "That code is wrong or has expired.")
-                // Not marked Secure: inside the encrypted tunnel the address is http.
-                call.response.cookies.append(Cookie(COOKIE, done.second, CookieEncoding.RAW, maxAge = YEAR, path = "/", httpOnly = true, extensions = mapOf("SameSite" to "Strict")))
+                // On the tablet it is not marked Secure: inside the encrypted tunnel the address is http.
+                call.response.cookies.append(Cookie(COOKIE, done.second, CookieEncoding.RAW, maxAge = YEAR, path = "/", secure = served, httpOnly = true, extensions = mapOf("SameSite" to "Strict")))
                 call.send(buildJsonObject { put("name", done.first.name); if (kind == "mac") put("token", done.second) })
             }
             post("/api/pair/code") { call.send(buildJsonObject { put("code", pairing.newCode()); put("minutes", Pairing.LIFETIME_MS / 60000)
-                val port = call.request.local.localPort
-                put("address", Network.ownAddresses().firstOrNull()?.let { "http://$it:$port" }) }) }
+                put("address", call.address()) }) }
 
             get("/api/devices") {
                 val me = call.attributes[DeviceKey].id
@@ -211,7 +228,7 @@ class Hub(private val store: Store, private val web: (String) -> ByteArray?, val
 
             get("/api/calendar") {
                 val c = calendar ?: return@get call.send(buildJsonObject { put("supported", false) })
-                val here = Network.thisDevice(call.request.origin.remoteAddress)
+                val here = !served && Network.thisDevice(call.request.origin.remoteAddress)
                 call.send(withContext(Dispatchers.IO) { JsonObject(c.status() + ("supported" to JsonPrimitive(true)) + ("local_device" to JsonPrimitive(here))) })
             }
             get("/api/calendar/state") { call.send(calendar?.let { c -> withContext(Dispatchers.IO) { c.brief() } } ?: buildJsonObject { put("connected", false) }) }
@@ -230,6 +247,7 @@ class Hub(private val store: Store, private val web: (String) -> ByteArray?, val
             // Only on the device that runs the hub, so the password never crosses a network on its way here.
             post("/api/calendar/account") {
                 val c = calendar ?: return@post call.fail(HttpStatusCode.NotFound, "no calendar here")
+                if (served) return@post call.fail(HttpStatusCode.Forbidden, "Do this step on the server itself, with the hub icloud command.")
                 if (!Network.thisDevice(call.request.origin.remoteAddress)) return@post call.fail(HttpStatusCode.Forbidden, "Do this step on the tablet itself.")
                 val b = call.json()
                 try { withContext(Dispatchers.IO) { c.signIn(b.text("name"), b.text("password")) } }
@@ -325,6 +343,7 @@ class Hub(private val store: Store, private val web: (String) -> ByteArray?, val
                 if (p != "index.html") return@get call.respondBytes(bytes, ContentType.defaultForFilePath(p))
                 // Added here so the design's own files stay untouched: load shared data before the app starts, sync after it.
                 val html = String(bytes)
+                    .replaceFirst("<link rel=\"stylesheet\"", APP_HEAD + "<link rel=\"stylesheet\"")
                     .replaceFirst("<script src=\"data.js\">", "<script src=\"/_hub/start.js\"></script>\n<script src=\"data.js\">")
                     .replace("<script>boot()</script>", "<script src=\"/_hub/sync.js\"></script>\n<script>boot()</script>")
                 call.respondText(html, ContentType.Text.Html)
@@ -373,6 +392,8 @@ class Hub(private val store: Store, private val web: (String) -> ByteArray?, val
         }
     }
 
+    /** What another device on the private network types to get here. Null when Tailscale is off. */
+    private fun ApplicationCall.address() = if (served) "https://${request.headers["Host"]}" else Network.ownAddresses().firstOrNull()?.let { "http://$it:${request.local.localPort}" }
     private fun JsonObject.items(most: Int) = (this["items"] as? JsonArray)?.filterIsInstance<JsonObject>()?.take(most)
     private fun Doc.toJson() = buildJsonObject { put("rev", rev); put("value", value) }
     private fun JsonObject.text(k: String) = (this[k] as? JsonPrimitive)?.contentOrNull ?: ""

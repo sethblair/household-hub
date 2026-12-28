@@ -41,6 +41,8 @@ const want=await A.evaluate(()=>S.events.filter(e=>e.sample).map(e=>e.day).sort(
 await A.evaluate(()=>{const y=key(day(-1));S.events.forEach(x=>{if(x.sample)x.day=key(day(-1,unkey(x.day)))});S.todos.forEach(x=>{if(x.sample&&x.due)x.due=key(day(-1,unkey(x.due)))});S.seed=y;save()});
 await until(()=>B.evaluate(()=>S.seed===key(day(-1))),'old seed');await Promise.all([A.reload(),B.reload()]);
 await until(async()=>(await Promise.all([A,B].map(p=>p.evaluate(()=>S.seed===key(new Date())&&HUB.base.seed===S.seed&&S.events.filter(e=>e.sample).map(e=>e.day).sort().join())))).every(x=>x===want),'sample dates');console.log('ok sample dates move once');
+// The calendar page works, and says this hub has no calendar.
+await A.goto(U+'calendar');await until(async()=>/no calendar/.test(await A.textContent('#now')),'calendar page');console.log('ok calendar page');
 // Remove the laptop.
 await A.goto(U+'devices');await A.click('[aria-label="Remove Laptop"]');await A.click('text=Tap again to remove');await until(()=>/\/pair$/.test(B.url()),'kicked out',25000);console.log('ok removed screen is locked out');await B.screenshot({path:'/tmp/pair.png'});
 assert.deepEqual(errs,[]);await b.close();h.kill();fs.rmSync(dir,{recursive:true});console.log('ALL OK')})().catch(e=>{h?.kill();console.error('FAIL',e);process.exit(1)});

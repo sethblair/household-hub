@@ -23,7 +23,10 @@ ul{list-style:none;margin:0;padding:0}li{display:flex;align-items:center;gap:12p
 <script>
 // The tablet app says how tall its keyboard is. Make room, so the field being typed in can scroll above it.
 window.tabletKeyboard=h=>{document.body.style.paddingBottom=h+'px';if(h)requestAnimationFrame(()=>{const e=document.activeElement,r=e?.getBoundingClientRect();if(r&&r.bottom>innerHeight-h-90)scrollBy(0,r.bottom-innerHeight+h+90)})};
-f.onsubmit=async ev=>{ev.preventDefault();e.textContent='';
+// A phone or laptop that was removed while the app was closed lands here first. It drops its copy of the household's data, but
+// only once the server says it is not paired, so opening this page by hand loses nothing.
+const wiped=location.protocol!=='https:'?null:fetch('/api/docs').then(async r=>{if(r.status!==401)return;localStorage.clear();for(const n of await caches.keys())await caches.delete(n)}).catch(()=>{});
+f.onsubmit=async ev=>{ev.preventDefault();e.textContent='';await wiped;
 try{const r=await fetch('/api/pair',{method:'POST',headers:{'X-Hub':'1','Content-Type':'application/json'},body:JSON.stringify({code:code.value,name:document.getElementById('name').value})});
 if(r.ok)return location.replace('/');e.textContent=(await r.json()).error;code.select()}catch{e.textContent='The hub did not answer. Try again.'}}
 </script>
