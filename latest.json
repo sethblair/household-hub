@@ -1,8 +1,8 @@
 {
- "code": 28,
- "name": "0.28",
- "file": "v0.28/household-0.28.apk",
- "sha256": "81f3bad1dca4568610635acf5e169968be11a869c41883e89568283ddc230e05",
- "size": 11638643,
- "notes": "Send recipes from an iPhone's share menu to Meals. Set it up in Settings, under Screens and backup."
+ "code": 29,
+ "name": "0.29",
+ "file": "v0.29/household-0.29.apk",
+ "sha256": "49a7b0f4b9be1121606e94e967b05cd6a2caa04f1706ea8f382ed52ab63e5236",
+ "size": 11667384,
+ "notes": "The rail stays on every page, and Back goes one page back. Home, Settings and Apps are always on the rail, and there is an Apps block for the home screen. The full-screen sky has new controls. Simple text notes can go both ways with Apple Notes, using the new Mac app."
 }
