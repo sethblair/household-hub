@@ -102,12 +102,15 @@ class Recipes(private val fetch: (String, Int) -> Page = ::download) {
                 }).build()
         }
 
-        private fun download(start: String, max: Int): Page {
+        private fun download(url: String, max: Int) = get(url, max, "text/html,image/jpeg,image/png,image/webp;q=0.9")
+
+        /** Reads one public page or file. Also used for local events. */
+        internal fun get(start: String, max: Int, accept: String): Page {
             var url = start.toHttpUrl()
             repeat(6) {
                 // Each stop on the way is checked, so a public page cannot send the hub to a private one.
                 require(allowed(url.toString())) { "address not allowed" }
-                http.newCall(Request.Builder().url(url).header("User-Agent", "HouseholdHub/0.1").header("Accept", "text/html,image/jpeg,image/png,image/webp;q=0.9").build()).execute().use { r ->
+                http.newCall(Request.Builder().url(url).header("User-Agent", "HouseholdHub/0.1").header("Accept", accept).build()).execute().use { r ->
                     if (r.code in setOf(301, 302, 303, 307, 308)) {
                         url = r.header("Location")?.let(url::resolve) ?: error("redirect to nowhere")
                         return@repeat

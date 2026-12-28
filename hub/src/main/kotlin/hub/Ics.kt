@@ -25,6 +25,11 @@ private class Prop(val raw: String) {
 private class Block(val name: String) {
     val props = mutableListOf<Prop>(); val blocks = mutableListOf<Block>()
     fun prop(n: String) = props.firstOrNull { it.name == n }
+
+    /** On the calendar itself: how much more work a stranger's file may ask for, and the time zones it describes. */
+    var steps = Long.MAX_VALUE; var limited = false
+    val zones = HashMap<String, Result<Zone>>()
+    fun step() { check(steps > 0) { "too much work" }; steps-- }
 }
 
 /** A moment in a calendar file. [allDay] ones have a date only. */
@@ -41,18 +46,31 @@ private fun interface Zone { fun at(local: LocalDateTime): Long }
 object Ics {
     private val STAMP = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss")
     private const val MOST_REPEATS = 50_000
+    private const val MOST_REPEATING = 500
+    private val REPEATS = setOf("RRULE", "RDATE", "RECURRENCE-ID")
 
-    class Read(val items: List<CalendarItem>, val unreadable: Boolean)
+    /** [over] means that [items] stopped early because the file asked for too much. */
+    class Read(val items: List<CalendarItem>, val unreadable: Boolean, val over: Boolean = false)
 
-    /** Every occurrence that touches the time between [from] and [to]. */
-    fun items(text: String, row: Long, from: Long, to: Long, home: ZoneId): Read {
+    /** Ordinary rules give at most one time a day. Others can hold millions, which only a hostile or broken file does. */
+    private val OFTEN = Regex("FREQ=(SECONDLY|MINUTELY|HOURLY)|BY(HOUR|MINUTE|SECOND)=", RegexOption.IGNORE_CASE)
+
+    /**
+     * Every occurrence that touches the time between [from] and [to]. For a file from a stranger, [most] limits the work:
+     * the times looked at in the whole file. Rules that repeat within a day are then left out.
+     */
+    fun items(text: String, row: Long, from: Long, to: Long, home: ZoneId, most: Long? = null): Read {
         val cal = parse(text)
+        if (most != null) { cal.steps = most; cal.limited = true }
         val events = cal.blocks.filter { it.name == "VEVENT" }
         var bad = false
         val out = mutableListOf<CalendarItem>()
         fun <T> guard(e: Block, what: () -> T): T? = runCatching(what).onFailure { if (e.prop("DTSTART") != null) bad = true }.getOrNull()
 
+        // Each of these is compared with every event, so their number is limited too. Counted here, after folded lines are joined.
+        if (most != null && events.count { e -> e.props.any { it.name in REPEATS } } > MOST_REPEATING) return Read(emptyList(), true, true)
         for ((uid, same) in events.groupBy { it.prop("UID")?.value }) {
+            if (most != null && same.any { e -> e.props.any { it.name == "RRULE" && OFTEN.containsMatchIn(it.value) } }) continue
             val main = same.firstOrNull { it.prop("RECURRENCE-ID") == null }
             val changed = same.filter { it.prop("RECURRENCE-ID") != null }
             val repeats = changed.isNotEmpty() || main?.prop("RRULE") != null || main?.prop("RDATE") != null
@@ -79,7 +97,7 @@ object Ics {
                     if (rule == null) starts += s.local else {
                         val it = rule(rule.value, s).iterator(s.local.asDateTime(s.allDay))
                         var n = 0
-                        while (it.hasNext() && n++ < MOST_REPEATS) { val at = it.nextDateTime().asLocal(); if (s.zone.at(at) >= to) break; starts += at }
+                        while (it.hasNext() && n++ < MOST_REPEATS) { cal.step(); val at = it.nextDateTime().asLocal(); if (s.zone.at(at) >= to) break; starts += at }
                     }
                     // Extra dates can be written in another zone, so they are placed by the moment they stand for.
                     val extra = main.props.filter { it.name == "RDATE" }.flatMap { p -> p.value.split(',').map { moment(p, cal, home, it.substringBefore('/')).millis } }
@@ -89,8 +107,15 @@ object Ics {
                 }
             }
         }
-        return Read(out, bad)
+        return Read(out, bad, cal.steps <= 0)
     }
+
+    class About(val url: String?, val categories: String)
+
+    /** Links and categories by event id. The household's own calendar does not use them, but public feeds do. */
+    fun about(text: String): Map<String, About> = parse(text).blocks.filter { it.name == "VEVENT" }.mapNotNull { e ->
+        e.prop("UID")?.value?.let { it to About(e.prop("URL")?.value?.trim(), e.prop("CATEGORIES")?.value?.let(::plain).orEmpty()) }
+    }.toMap()
 
     /** A new plain event. Times are written in UTC, which is exact for something that happens once. */
     fun create(uid: String, title: String, place: String, begin: Long, end: Long, now: Long, notes: String = "") = fold(listOfNotNull(
@@ -244,11 +269,12 @@ object Ics {
     }
 
     private fun moment(p: Prop, cal: Block, home: ZoneId, text: String = p.value): Moment {
+        cal.step()
         val v = text.trim()
         if (v.length == 8) return Moment(LocalDate.parse(v, DateTimeFormatter.BASIC_ISO_DATE).atStartOfDay(), { it.toInstant(ZoneOffset.UTC).toEpochMilli() }, true)
         val t = LocalDateTime.parse(v.removeSuffix("Z"), STAMP)
         val id = p.params["TZID"]
-        val z: Zone = if (v.endsWith("Z")) java(ZoneOffset.UTC) else if (id == null) java(home) else known(id)?.let(::java) ?: described(id, cal)
+        val z: Zone = if (v.endsWith("Z")) java(ZoneOffset.UTC) else if (id == null) java(home) else known(id)?.let(::java) ?: cal.zones.getOrPut(id) { runCatching { described(id, cal) } }.getOrThrow()
         return Moment(t, z, false)
     }
 
@@ -286,15 +312,16 @@ object Ics {
             fun last(t: LocalDateTime): LocalDateTime? {
                 if (t < start) return null
                 val r = b.prop("RRULE") ?: return start
+                check(!cal.limited || !OFTEN.containsMatchIn(r.value))
                 val it = rule(r.value, Moment(start, java(ZoneOffset.UTC), false)).iterator(start.asDateTime(false))
                 var best = start; var n = 0
-                while (it.hasNext() && n++ < 2000) { val x = it.nextDateTime().asLocal(); if (x > t) break; best = x }
+                while (it.hasNext() && n++ < 2000) { cal.step(); val x = it.nextDateTime().asLocal(); if (x > t) break; best = x }
                 return best
             }
         }
-        val phases = tz.blocks.map(::Phase); check(phases.isNotEmpty())
+        val phases = tz.blocks.map { cal.step(); Phase(it) }; check(phases.isNotEmpty())
         return Zone { t ->
-            val p = phases.mapNotNull { p -> p.last(t)?.let { it to p } }.maxByOrNull { it.first }?.second ?: phases.minBy { it.start }
+            val p = phases.mapNotNull { p -> cal.step(); p.last(t)?.let { it to p } }.maxByOrNull { it.first }?.second ?: phases.minBy { it.start }
             t.toInstant(ZoneOffset.UTC).toEpochMilli() - p.seconds * 1000
         }
     }

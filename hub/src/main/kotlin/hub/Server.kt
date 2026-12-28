@@ -26,7 +26,7 @@ private val DAY = Regex("\\d{4}-\\d{2}-\\d{2}")
 private val DeviceKey = io.ktor.util.AttributeKey<Device>("device")
 
 // The weather screen talks to Open-Meteo and the US weather services directly. Pollen comes through /api/pollen.
-// The meals screen searches TheMealDB and the Wikibooks Cookbook directly. Recipes from any other site come through /api/recipe. Nothing else may be contacted.
+// The meals screen searches TheMealDB and the Wikibooks Cookbook directly. Recipes from any other site come through /api/recipe, and local events through /api/around. Nothing else may be contacted.
 private const val CSP = "default-src 'self'; script-src 'self' 'unsafe-inline'; " +
     "style-src 'self' 'unsafe-inline'; font-src 'self' data:; " +
     "img-src 'self' data: blob: https://mapservices.weather.noaa.gov https://www.themealdb.com https://upload.wikimedia.org https://thumb.wikimedia.org; " +
@@ -37,7 +37,7 @@ private const val CSP = "default-src 'self'; script-src 'self' 'unsafe-inline'; 
 private val APP_FILES = mapOf("/app.webmanifest" to ContentType("application", "manifest+json"), "/icon-192.png" to ContentType.Image.PNG, "/icon-512.png" to ContentType.Image.PNG, "/icon-180.png" to ContentType.Image.PNG)
 private const val APP_HEAD = "<link rel=\"manifest\" href=\"/app.webmanifest\">\n<link rel=\"apple-touch-icon\" href=\"/icon-180.png\">\n<meta name=\"apple-mobile-web-app-capable\" content=\"yes\">\n<meta name=\"apple-mobile-web-app-title\" content=\"Household\">\n"
 
-class Hub(private val store: Store, private val web: (String) -> ByteArray?, val pairing: Pairing = Pairing(store), private val pollen: Pollen = Pollen(), private val recipes: Recipes = Recipes(), port: CalendarPort? = null, photosDir: File? = null, private val house: House? = null, private val update: UpdatePort? = null,
+class Hub(private val store: Store, private val web: (String) -> ByteArray?, val pairing: Pairing = Pairing(store), private val pollen: Pollen = Pollen(), private val recipes: Recipes = Recipes(), private val around: Around = Around(), port: CalendarPort? = null, photosDir: File? = null, private val house: House? = null, private val update: UpdatePort? = null,
     /** True on a home server, where Tailscale Serve hands over every request from this same computer. */
     private val served: Boolean = false) {
     val cookieName get() = COOKIE
@@ -224,6 +224,12 @@ class Hub(private val store: Store, private val web: (String) -> ByteArray?, val
                 if (url.length > 2000 || !withContext(Dispatchers.IO) { Recipes.allowed(url) }) return@get call.fail(HttpStatusCode.BadRequest, "need a public https address")
                 val found = runCatching { recipes.read(url) }.getOrElse { return@get call.fail(HttpStatusCode.BadGateway, "that page could not be read") }
                 call.send(found ?: return@get call.fail(HttpStatusCode.NotFound, "no recipe on that page"))
+            }
+
+            get("/api/around") {
+                val url = call.request.queryParameters["url"].orEmpty()
+                if (url.length > 2000 || !withContext(Dispatchers.IO) { Recipes.allowed(Around.address(url)) }) return@get call.fail(HttpStatusCode.BadRequest, "need a public https address")
+                call.send(around.read(url) ?: return@get call.fail(HttpStatusCode.BadGateway, "no events could be read there"))
             }
 
             get("/api/calendar") {

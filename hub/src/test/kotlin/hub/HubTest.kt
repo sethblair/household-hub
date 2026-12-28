@@ -167,6 +167,13 @@ class HubTest {
         assertEquals(HttpStatusCode.Unauthorized, client.get("/api/docs") { header("Cookie", ck) }.status)
     }
 
+    @Test fun `local events are only for paired screens and public addresses`() = hub { h ->
+        assertEquals(HttpStatusCode.Unauthorized, client.get("/api/around?url=https://a.example/").status)
+        val ck = pair(h)
+        for (u in listOf("", "http://93.184.216.34/", "https://127.0.0.1/", "https://192.168.1.1/x.ics", "https://100.90.1.2/", "webcal://10.0.0.2/x", "file:///etc/passwd"))
+            assertEquals(HttpStatusCode.BadRequest, client.get("/api/around") { header("Cookie", ck); url { parameters.append("url", u) } }.status, u)
+    }
+
     private fun pollenPage(lat: String = "39.73", weed: String = "low") = """<input id="pollenlat" class="pollen-lat" type="hidden" value="$lat" /><input id="pollenlng" type="hidden" value="-104.99" />""" +
         listOf("Thursday December 31", "Friday January 1").joinToString("") {
             """<p class="date-heading">Denver | $it </p><input data-id="TreesRiskData" type="hidden" value="very-high" /><p class="ppm-level tree-ppm">812 PPM</p><p class="allergen-type tree-type">Cypress/Juniper/Cedar</p>""" +
