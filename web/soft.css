@@ -9,7 +9,7 @@ body{background:var(--ground);grid-template-rows:minmax(0,1fr)}
 #rail{background:none;color:var(--ink);padding:10px 0;gap:1px}
 #rail button{width:auto;margin:0 6px;padding:0;border-radius:var(--tr);font-size:14px;letter-spacing:0;color:light-dark(#4f545a,#a9adb3)}
 #rail button[aria-current]{color:var(--ink);font-weight:600}#rail button[aria-current]::before{background:var(--pill);border-radius:var(--tr)}
-#rail .apb{background:var(--ground);bottom:-10px}
+#rail .apb,#rail .stb,#rail .hmb{background:var(--ground);position:sticky;z-index:2}#rail .apb{bottom:-10px;margin-top:0}#rail .stb{bottom:49px;margin-top:auto}#rail .hmb{top:-10px}
 #view{border-radius:var(--pr);background:var(--bg)}
 #view{height:auto;margin:var(--g) var(--g) var(--g) 0}
 /* These lay out their own panels on the ground. */
@@ -131,7 +131,7 @@ body{background:var(--ground);grid-template-rows:minmax(0,1fr)}
 
 @media(orientation:portrait),(max-width:700px){
 body{grid-template-rows:minmax(0,1fr) auto}#view{margin:var(--g) var(--g) 0}#view:has(>.grid){margin:5px 5px 0}
-#rail{padding:6px 6px 8px}#rail button{margin:0;height:66px}#rail .apb{right:-6px}
+#rail{padding:6px 6px 8px}#rail button{margin:0;height:66px}#rail .apb{right:-6px;bottom:auto;margin:0}#rail .stb{right:60px;bottom:auto;margin:0 0 0 auto}#rail .apb,#rail .stb,#rail .hmb{flex:0 0 72px;min-width:72px}#rail .hmb{left:-6px;top:auto}
 .grid{--rh:max(100px,calc((100vh - 90px)/10))}.mli{height:42vh}
 .mlpc{margin:0 14px 14px}#cook{padding:var(--g)}}
 @media(max-width:700px){.set .lists{padding:8px}.set .lists .l{width:auto;margin:0}.pho header,.pho h2,.mos,.mlgr{padding-inline:16px}.hs-g{padding-inline:14px}.mls,.mlfor{margin-inline:14px}
@@ -166,3 +166,6 @@ body{grid-template-rows:minmax(0,1fr) auto}#view{margin:var(--g) var(--g) 0}#vie
 /* a field that cannot be changed should not look like one that can */
 #sheet input:disabled,#sheet textarea:disabled{background:none;box-shadow:inset 0 0 0 1px var(--line);color:var(--dim);-webkit-text-fill-color:var(--dim);opacity:1}#sheet input:disabled::-webkit-calendar-picker-indicator{display:none}
 .evsc{display:flex;width:100%}.evsc .btn{flex:1;justify-content:center;text-align:center}#evsc-n{margin-top:8px}#evsc-n:empty{display:none}.reps{display:grid;gap:10px;margin-top:18px}.reps .btn{justify-content:center;text-align:center}
+
+/* the hub's own pages, shown beside the rail */
+#hpf{position:fixed;display:block;border:0;z-index:1;border-radius:var(--pr);opacity:0}#hpf.ready{opacity:1}#hpf[hidden]{display:none}.hphold{height:100%}#view:has(>.hphold){background:none}

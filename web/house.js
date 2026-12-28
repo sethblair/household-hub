@@ -138,7 +138,7 @@ ${[['Govee','Connects directly from this tablet. The best one to start with.','N
 const HS_MOODS={Bright:{on:1,b:100,k:4000},Relaxed:{on:1,b:30,k:2700}};
 let hsSure=0;
 const HS_ACT={
-wifi(){TabletScreen.openWifi()},routines(){location.href='/routines'},
+wifi(){TabletScreen.openWifi()},routines:()=>pageOpen('/routines'),
 edit:hsEdit,at:hsAddr,key:m=>m==='smartlife'?hsTuya():hsKey(m),useroom(r){$('#hs-rm').value=r},
 async find(m){if(HS.busy)return;HS.busy=m;const inSheet=!$('#sheet').hidden;inSheet?hsLinks():cur==='house'&&!houseSource.list().length&&render();let t;try{const{new:n,covered:v,lost:l}=await hsApi('/find/'+m,'POST',{});await houseSource.load();HS.miss='';t=l!==undefined?l?`${l} still not found`:'All Smart Life devices found':n?`Found ${n} new device${n>1?'s':''}`:houseSource.list().some(d=>d.src.toLowerCase()===m)?'No new devices found':m==='wiz'?(HS.miss=`No Wiz devices answered${v?` on this Wi-Fi (${v})`:''}. Check that “Allow local” is on in the Wiz app, and that the tablet is on the same Wi-Fi as the lights, not a guest network.`,'No Wiz devices found'):'No devices found'}catch(e){t=e.message}
 HS.busy='';if(!$('#sheet').hidden&&inSheet)hsLinks();else if(cur==='house')render();toast(t)},

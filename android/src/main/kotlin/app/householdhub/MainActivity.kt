@@ -203,7 +203,11 @@ class MainActivity : Activity() {
     }
 
     @Deprecated("Deprecated in Java")
-    override fun onBackPressed() { if (::web.isInitialized && web.canGoBack()) web.goBack() }
+    override fun onBackPressed() {
+        if (!::web.isInitialized) return
+        // The page first closes whatever lies on top.
+        web.evaluateJavascript("window.tabletBack?.()") { closed -> if (closed != "true" && web.canGoBack()) web.goBack() }
+    }
 
     override fun onDestroy() { main.removeCallbacksAndMessages(null); if (::web.isInitialized) web.destroy(); super.onDestroy() }
 

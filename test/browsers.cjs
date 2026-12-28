@@ -9,7 +9,7 @@ const open=async(name,w,he)=>{const c=await b.newContext({viewport:{width:w,heig
 const pair=async(p,code,name)=>{await until(async()=>(await fetch(U+'pair')).ok,'listening');await p.goto(U);assert.match(p.url(),/\/pair$/);await p.fill('#code',code);await p.fill('#name',name);await p.click('button');await p.waitForURL(U);await until(()=>p.evaluate(()=>Object.keys(HUB.base).length>5),'first sync')};
 const A=await open('A',1280,800),B=await open('B',1100,760);
 await pair(A,code,'Tablet');
-await A.evaluate(()=>{STG.sec='hub';go('settings')});await A.click('text=Manage');await A.click('#add');const c2=(await until(()=>A.textContent('#c'),'code')).replace(' ','');
+await A.evaluate(()=>{STG.sec='hub';go('settings')});await A.click('text=Manage');const D=A.frameLocator('#hpf');await D.locator('#add').click();const c2=(await until(()=>D.locator('#c').textContent(),'code')).replace(' ','');
 await A.screenshot({path:'/tmp/devices.png'});await pair(B,c2,'Laptop');await A.goto(U);
 const n=(p,t)=>p.evaluate(t=>S.events.filter(e=>e.t===t).length,t);
 const add=(p,t)=>p.evaluate(t=>{S.events.push({id:uid(),day:key(new Date()),s:600,e:660,t,w:'all',p:''});save()},t);

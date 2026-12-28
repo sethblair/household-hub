@@ -1,21 +1,23 @@
 // Apps: every area in one place. The rail holds the ones this screen wants close by, in its own order.
 const AP={edit:false,drag:null,skip:0};
 const allApps=()=>[...AREAS,...EXTRA,['settings','Settings','#fff']];
-const railIds=()=>{const ok=new Set(allApps().map(a=>a[0]));return(S.rail||[...AREAS.map(a=>a[0]),...S.pins||[],'settings']).filter(k=>ok.has(k))};
+// Home is always first, then Settings and Apps last. Between them come the ones this screen chose, which are all that railIds holds.
+const FIXED=['home','settings','apps'];
+const railIds=()=>{const ok=new Set(allApps().map(a=>a[0]).filter(k=>!FIXED.includes(k)));return[...new Set(S.rail||[...AREAS.map(a=>a[0]),...S.pins||[]])].filter(k=>ok.has(k))};
 const appOf=k=>allApps().find(a=>a[0]===k);
 // Rail order first, then the rest. The routes and the direction screens slide in both use this.
-function known(){const r=railIds();return[...r.map(appOf),...allApps().filter(a=>!r.includes(a[0])),['apps','Apps','#fff']]}
-function rail(){const r=railIds(),b=(k,n,c,on,x='')=>`<button data-go="${k}" ${x} style="--c:${c}" ${on?'aria-current="page"':''}>${ic(k)}${n}</button>`;
-$('#rail').innerHTML=r.map(appOf).map(([k,n,c])=>b(k,n,c,cur===k)).join('')+b('apps','Apps','#fff',!r.includes(cur),'class="apb"')}
+function known(){const r=railIds();return[appOf('home'),...r.map(appOf),...allApps().filter(a=>!r.includes(a[0])&&!FIXED.includes(a[0])),appOf('settings'),['apps','Apps','#fff']]}
+function rail(){const r=railIds(),at=HPS[cur]?.[2]||cur,b=(k,n,c,on,x='')=>`<button data-go="${k}" ${x} style="--c:${c}" ${on?'aria-current="page"':''}>${ic(k)}${n}</button>`;
+$('#rail').innerHTML=b('home','Home','#fff',at==='home','class="hmb"')+r.map(appOf).map(([k,n,c])=>b(k,n,c,at===k)).join('')+b('settings','Settings','#fff',at==='settings','class="stb"')+b('apps','Apps','#fff',!r.includes(at)&&!['home','settings'].includes(at),'class="apb"')}
 
 const soon=a=>/Placeholder/.test(a[3]||'');
 function appTile([k,n,c,d],on){const plain=c==='#fff',e=AP.edit;return`<button class="apt ${plain?'pl':''}" data-id="${k}" ${on?'data-on':''} style="--c:${c}" ${e?`data-act="railt" aria-label="${on?`Remove ${n} from`:`Add ${n} to`} the rail"`:`data-go="${k}"`}>${ic(k)}<span>${n}${soon([k,n,c,d])?'<small>Not built yet</small>':''}</span>${e?`<i class="apm">${ic(on?'minus':'plus')}</i>`:''}</button>`}
-function appsV(el){const r=railIds(),on=r.map(appOf),off=allApps().filter(a=>!r.includes(a[0])),e=AP.edit;
-el.innerHTML=`<div class="aps ${e?'edit':''}"><header><div><h1>${e?'Edit the rail':'Apps'}</h1>${e?'<p class="dim">Tap to add or remove. Drag to change the order.</p>':''}</div><button class="btn ${e?'':'q'}" data-act="apedit">${e?'Done':'Edit the rail'}</button></header>
-${e?`<h2>On the rail</h2><div class="apg" id="apon">${on.map(a=>appTile(a,1)).join('')||'<p class="dim">Nothing yet. Apps always stays, so you can get back here.</p>'}</div>${off.length?`<h2>Not on the rail</h2><div class="apg">${off.map(a=>appTile(a)).join('')}</div>`:''}`:`<div class="apg">${[...on,...off].map(a=>appTile(a)).join('')}</div>`}</div>`}
+function appsV(el){const r=railIds(),on=r.map(appOf),off=allApps().filter(a=>!r.includes(a[0])&&!FIXED.includes(a[0])),e=AP.edit;
+el.innerHTML=`<div class="aps ${e?'edit':''}"><header><div><h1>${e?'Edit the rail':'Apps'}</h1>${e?'<p class="dim">Tap to add or remove. Drag to change the order. Home, Settings and Apps always stay.</p>':''}</div><button class="btn ${e?'':'q'}" data-act="apedit">${e?'Done':'Edit the rail'}</button></header>
+${e?`<h2>On the rail</h2><div class="apg" id="apon">${on.map(a=>appTile(a,1)).join('')||'<p class="dim">Nothing yet.</p>'}</div>${off.length?`<h2>Not on the rail</h2><div class="apg">${off.map(a=>appTile(a)).join('')}</div>`:''}`:`<div class="apg">${[appOf('home'),...on,...off,appOf('settings')].map(a=>appTile(a)).join('')}</div>`}</div>`}
 function railPut(ids){S.rail=ids;save()}
 Object.assign(ACT,{apedit(){AP.edit=!AP.edit;render()},raledit(){AP.edit=true;go('apps')},
-railt(k){const r=railIds(),was=r.includes(k);railPut(was?r.filter(x=>x!==k):[...r,k]);render();if(!was){const b=$(`#rail [data-go="${CSS.escape(k)}"]`);b?.scrollIntoView({block:'nearest',inline:'nearest'});play(b,[{opacity:0,scale:.8},{opacity:1,scale:1}])}
+railt(k){if(FIXED.includes(k))return;const r=railIds(),was=r.includes(k);railPut(was?r.filter(x=>x!==k):[...r,k]);render();if(!was){const b=$(`#rail [data-go="${CSS.escape(k)}"]`);b?.scrollIntoView({block:'nearest',inline:'nearest'});play(b,[{opacity:0,scale:.8},{opacity:1,scale:1}])}
 if(was&&!AP.edit)toast(`${appOf(k)[1]} is still in Apps`,'Undo',()=>{railPut(r);render()})}});
 
 /* drag to reorder */
