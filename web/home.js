@@ -24,9 +24,9 @@ photos(el){const v=photos(),p=v[Math.floor(Date.now()/36e5)%v.length];el.innerHT
 board(el){el.innerHTML=`<button class="h-board" data-go="board" aria-label="Open the whiteboard"><canvas></canvas><span class="link"><h2>${esc(board().t)}</h2></span></button>`;thumb($('canvas',el),board())},
 notes(el){const n=[...S.notes].sort((a,b)=>b.at-a.at)[0];el.innerHTML=n?`<button class="h-note" data-act="note" data-id="${esc(n.id)}"><h2>${esc(n.t||'Untitled')}</h2><p>${esc(plain(n.b))}</p></button>`:`<button class="h-note" data-act="newnote"><h2>Write a note</h2></button>`},
 meals(el){el.innerHTML=`<button class="h-note" style="background:#b9e3a5" data-act="open" data-id="meals"><span>Dinner tonight</span><h2>${esc(dinner()||'Nothing planned')}</h2></button>`},
-// Shortcuts to the apps that are not on the rail, as many as fit, and always the way to all of them.
-apps(el){const w=el.clientWidth-10,h=el.clientHeight-10,n=Math.max(1,Math.floor(w/82)),m=Math.max(1,Math.floor(h/62)),v=blockIds().slice(0,H.fit=n*m-1).map(appOf),k=Math.min(n,v.length+1);
-el.innerHTML=`<div class="h-apps" style="--n:${k}">${v.map(([k,n,c])=>`<button class="${c==='#fff'?'pl':''}" data-go="${k}" style="--c:${c}">${ic(k)}${n}</button>`).join('')}<button class="all" style="grid-column:span ${k-v.length%k}" data-go="apps">${ic('apps')}All apps</button></div>`},
+// Shortcuts to the apps that are not on the rail, as many as fit. Sleep, which starts the screensaver, and the way to all apps always stay. A block with one place only has the way to all apps.
+apps(el){const w=el.clientWidth-10,h=el.clientHeight-10,n=Math.max(1,Math.floor(w/82)),m=Math.max(1,Math.floor(h/62)),z=n*m>1?1:0,v=blockIds().slice(0,H.fit=n*m-1-z).map(appOf),q=v.length+z,k=Math.min(n,q+1);
+el.innerHTML=`<div class="h-apps" style="--n:${k}">${v.map(([k,n,c])=>`<button class="${c==='#fff'?'pl':''}" data-go="${k}" style="--c:${c}">${ic(k)}${n}</button>`).join('')}${z?`<button class="slp" data-act="svtry" aria-label="Sleep. Starts the screensaver.">${ic('sleep')}Sleep</button>`:''}<button class="all" style="grid-column:span ${k-q%k}" data-go="apps">${ic('apps')}All apps</button></div>`},
 timer(el){el.innerHTML=`<button class="h-note" style="background:var(--hot)" data-act="open" data-id="timer"><span>Timer</span><b class="tmm"></b></button>`;tShow()}};
 
 /* layout: every block has a place on a 6-wide grid, kept apart for landscape (l), portrait (p) and phones (m, 2 wide) */

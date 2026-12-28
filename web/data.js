@@ -22,7 +22,7 @@ const hm=m=>`${pad(m/60|0)}:${pad(m%60)}`,mh=s=>{const[a,b]=s.split(':').map(Num
 const COLORS=[['#1f4fd8','Blue'],['#8ccdfb','Sky'],['#17705a','Green'],['#a8d672','Lime'],['#ffcf33','Yellow'],['#ff8465','Coral'],['#c2263e','Red'],['#ffb3cf','Pink'],['#6b3fc4','Purple'],['#5a5f66','Gray']];
 const TAGS=()=>[{id:'you',name:'Alex',c:'#1f4fd8'},{id:'sam',name:'Sam',c:'#ff8465'},{id:'mia',name:'Mia',c:'#ffcf33'},{id:'all',name:'Shared',c:'#17705a'}];
 
-const ICON={refresh:'M20 5v5h-5M20 10a8 8 0 1 0 .3 4.500',
+const ICON={sleep:'M20 14.5A8 8 0 1 1 10.5 5a6.3 6.3 0 0 0 9.5 9.5zM15 3h5l-5 6h5',refresh:'M20 5v5h-5M20 10a8 8 0 1 0 .3 4.500',
 sound:'M4 9.500h3.500L12 5.500v13l-4.500-4H4zM15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11',
 text:'M5 6.500V5h14v1.500M12 5v14M9.500 19h5',move:'M12 4v16M4 12h16M9.500 6.500 12 4l2.500 2.500M9.500 17.500 12 20l2.500-2.500M6.500 9.500 4 12l2.500 2.500M17.500 9.500 20 12l-2.500 2.500',down:'M6 9l6 6 6-6',check:'M5 12.500l4.500 4.500L19 7.500',apps:'M4.500 4.500h6v6h-6zM13.500 4.500h6v6h-6zM4.500 13.500h6v6h-6zM13.500 13.500h6v6h-6z',minus:'M6 12h12',
 settings:'M4 7h9M17 7h3M15 4.500v5M4 17h3M11 17h9M9 14.500v5',
