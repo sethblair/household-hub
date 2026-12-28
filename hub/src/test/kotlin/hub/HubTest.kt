@@ -87,6 +87,7 @@ class HubTest {
         assertEquals("[$plain]", home("""[{"k":"notes","w":2,"h":2,"m":{"x":1,"y":0,"w":2,"h":2}}]"""))
         assertEquals("[$plain]", home("""[$plain,$plain,{"k":"<b>","w":1,"h":1},{"k":"constructor","w":1,"h":1},{"k":4,"w":1,"h":1},{"w":1,"h":1},7]""")); assertEquals("null", home("\"x\"")); assertEquals("null", home("{}"))
         assertEquals("""["home","notes"]""", Clean.doc("rail", Json.parseToJsonElement("""["home",4,"a b","notes","home",{}]""")).toString()); assertEquals(JsonNull, Clean.doc("rail", JsonPrimitive("x")))
+        assertEquals("""["notes"]""", Clean.doc("aps", Json.parseToJsonElement("""["notes","<b>",{}]""")).toString())
         assertEquals("""{"kind":"photos","every":30}""", Clean.doc("saver", Json.parseToJsonElement("""{"kind":"photos","every":30,"after":0,"x":{}}""")).toString()); assertEquals("{}", Clean.doc("saver", Json.parseToJsonElement("""{"every":0}""")).toString())
     }
 

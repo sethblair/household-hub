@@ -36,7 +36,7 @@ class Looks(private val store: Store) {
     companion object {
         private const val FILE = "looks"
         /** The same names as in start.js. */
-        val OWN = setOf("saver", "theme", "motion", "vol", "hview", "home", "briefGone", "snd", "screen", "sound", "rail", "bcur")
+        val OWN = setOf("saver", "theme", "motion", "vol", "hview", "home", "briefGone", "snd", "screen", "sound", "rail", "aps", "bcur")
         val PAGES = setOf("wx-early", "wx-lines", "wx-gone", "wx-pollen")
     }
 }

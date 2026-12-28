@@ -204,7 +204,7 @@ class Wiz(
         private fun number(a: InetAddress) = a.address.fold(0L) { n, b -> n * 256 + (b.toInt() and 255) }
         private fun address(n: Long) = InetAddress.getByAddress(ByteArray(4) { (n shr (24 - 8 * it)).toByte() })
 
-        /** Every address on the network that [own] is part of. Some routers, eero among them, use four blocks of 256 instead of one. On still wider networks, only the nearest four. */
+        /** Every address on the network that [own] is part of. Some routers use four blocks of 256 instead of one. On still wider networks, only the nearest four. */
         fun around(own: InetAddress, prefix: Int): List<InetAddress> {
             val size = 1L shl (32 - prefix.coerceIn(22, 30))
             val me = number(own); val first = me / size * size

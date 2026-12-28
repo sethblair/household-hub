@@ -84,9 +84,9 @@ class HouseTest {
 
     @Test fun `a search covers the whole network, nearest first`() {
         fun around(a: String, p: Int) = Wiz.around(InetAddress.getByName(a), p).map { it.hostAddress }
-        val eero = around("192.168.5.20", 22)
-        assertEquals(1021, eero.size); assertTrue(eero.containsAll(listOf("192.168.4.1", "192.168.6.77", "192.168.7.254")))
-        assertTrue(eero.take(255).all { it.startsWith("192.168.5.") }); assertFalse("192.168.5.20" in eero || "192.168.8.1" in eero || "192.168.3.255" in eero || "192.168.7.255" in eero)
+        val wide = around("192.168.21.20", 22)
+        assertEquals(1021, wide.size); assertTrue(wide.containsAll(listOf("192.168.20.1", "192.168.22.77", "192.168.23.254")))
+        assertTrue(wide.take(255).all { it.startsWith("192.168.21.") }); assertFalse("192.168.21.20" in wide || "192.168.24.1" in wide || "192.168.19.255" in wide || "192.168.23.255" in wide)
         assertEquals(253, around("192.168.1.9", 24).size); assertEquals(1021, around("10.0.200.9", 16).size)
     }
 

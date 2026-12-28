@@ -32,7 +32,7 @@ object Clean {
         }
     }
 
-    private val LOOKS = setOf("home", "rail", "saver")
+    private val LOOKS = setOf("home", "rail", "aps", "saver")
     private const val COLUMNS = 6
     private const val PHONE_COLUMNS = 2
     private const val TALLEST = 24
@@ -44,7 +44,7 @@ object Clean {
     /** One screen's own settings that go straight into the page or could stop it. Null when the page should use its own. */
     private fun look(key: String, v: JsonElement): JsonElement? = when (key) {
         "home" -> (v as? JsonArray)?.let { l -> JsonArray(l.filterIsInstance<JsonObject>().filter { word(it["k"]) }.distinctBy { it["k"] }.mapNotNull(::block)) }
-        "rail" -> (v as? JsonArray)?.let { l -> JsonArray(l.filter(::word).distinct()) }
+        "rail", "aps" -> (v as? JsonArray)?.let { l -> JsonArray(l.filter(::word).distinct()) }
         else -> (v as? JsonObject)?.let { o -> JsonObject(o.filter { (k, x) -> when (k) {
             "every" -> whole(x, 5..86_400) != null // seconds between photos
             "after" -> whole(x, 1..1440) != null // minutes without a touch

@@ -12,8 +12,8 @@ let out = ''; hub.stdout.on('data', d => out += d); hub.stderr.on('data', d => /
   await until(() => fetch(U), 'listening'); await p.goto(U); await p.fill('#code', code); await p.fill('#name', 'Tablet'); await p.click('button'); await p.waitForURL(U + '/'); await until(() => p.evaluate(() => Object.keys(HUB.base).length > 5), 'first sync');
   await p.evaluate(() => go('house')); await p.waitForSelector('text=Find Wiz devices'); await shot('empty');
   assert.equal(await p.locator('.hs-t').count(), 0, 'no sample devices'); assert.equal(await p.locator('[data-hs="wifi"]').count(), 0, 'no Wi-Fi button off the tablet');
-  await p.route('**/api/house/find/wiz', r => r.fulfill({ json: { new: 0, covered: '192.168.4.1 to 192.168.7.254' } })); await p.evaluate(() => { window.TabletScreen = { openWifi() { window.wifi = 1 } } });
-  await p.click('text=Find Wiz devices'); await p.waitForSelector('.hs-e >> text=192.168.4.1 to 192.168.7.254'); await said('No Wiz devices found'); await new Promise(r => setTimeout(r, 1000)); await shot('miss');
+  await p.route('**/api/house/find/wiz', r => r.fulfill({ json: { new: 0, covered: '192.168.20.1 to 192.168.23.254' } })); await p.evaluate(() => { window.TabletScreen = { openWifi() { window.wifi = 1 } } });
+  await p.click('text=Find Wiz devices'); await p.waitForSelector('.hs-e >> text=192.168.20.1 to 192.168.23.254'); await said('No Wiz devices found'); await new Promise(r => setTimeout(r, 1000)); await shot('miss');
   await p.click('text=Change Wi-Fi'); assert.equal(await p.evaluate(() => window.wifi), 1); await p.unroute('**/api/house/find/wiz');
   await p.click('text=Enter an address'); await p.fill('#hs-at', '8.8.8.8'); await p.click('#hsaf button'); await until(async () => (await p.textContent('#hs-say')).includes('No Wiz device answered'), 'refused address');
   await p.fill('#hs-at', '127.0.1.3'); await p.click('#hsaf button'); await until(async () => (await p.textContent('#hs-say')).includes('Added'), 'added by address'); await shot('address');

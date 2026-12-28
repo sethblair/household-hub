@@ -1,7 +1,7 @@
 // Runs before the app. Puts the household's shared data where the app looks for its saved state.
 (()=>{const KEY='tablet-home-v1',x=new XMLHttpRequest();
 // What each screen keeps to itself.
-window.HUB={base:{},rev:{},KEY,offline:false,own:new Set(['saver','theme','motion','vol','hview','home','briefGone','snd','screen','sound','rail','bcur']),
+window.HUB={base:{},rev:{},KEY,offline:false,own:new Set(['saver','theme','motion','vol','hview','home','briefGone','snd','screen','sound','rail','aps','bcur']),
 look:{rev:0,sent:'',pages:['wx-early','wx-lines','wx-gone','wx-pollen']}};
 try{x.open('GET','/api/docs',false);x.send();
 if(x.status===401){location.replace('/pair');return}

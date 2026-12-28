@@ -29,4 +29,4 @@ const k=window.tabletKeyboard;window.tabletKeyboard=h=>{k(h);const f=hpFrame();i
 ACT.mlphone=()=>pageOpen('/share');ACT.page=pageOpen;
 
 // Android's Back. It closes whatever lies on top first. With nothing on top it answers false, and the app goes back one page.
-window.tabletBack=()=>{if(svOn())svStop();else if(!$('#viewer').hidden)closePhoto();else if(!$('#sheet').hidden)closeSheet();else if(cooking())cookClose();else if(D)dClose();else if(cur==='home'&&H.edit)ACT.arrange();else if(cur==='apps'&&AP.edit)ACT.apedit();else return false;return true};
+window.tabletBack=()=>{if(svOn())svStop();else if(!$('#viewer').hidden)closePhoto();else if(!$('#sheet').hidden)closeSheet();else if(cooking())cookClose();else if(D)dClose();else if(cur==='home'&&H.edit)ACT.arrange();else if(cur==='apps'&&AP.block)ACT.apblock();else if(cur==='apps'&&AP.edit)ACT.apedit();else return false;return true};

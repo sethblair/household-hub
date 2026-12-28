@@ -1,7 +1,7 @@
 // Home screen: a grid of blocks the person can add, remove, move and resize.
 // BLOCKS: name, usual width and height, smallest width and height.
-const BLOCKS={calendar:['Calendar',4,6,2,3],weather:['Weather',2,2,1,1],reminders:['Reminders',2,2,1,2],photos:['Photos',1,2,1,1],board:['Board',1,2,1,1],notes:['Notes',2,2,1,1],meals:['Tonight’s dinner',2,1,1,1],timer:['Timer',1,1,1,1]};
-const HOME0=['calendar','weather','reminders','photos','board'];
+const BLOCKS={calendar:['Calendar',4,6,2,3],weather:['Weather',2,2,1,1],reminders:['Reminders',2,2,1,2],photos:['Photos',1,2,1,1],board:['Board',1,2,1,1],notes:['Notes',2,2,1,1],meals:['Tonight’s dinner',2,1,1,1],timer:['Timer',1,1,1,1],apps:['Apps',1,2,1,1]};
+const HOME0=['calendar','weather','reminders','photos','apps'];
 const homeReset=()=>HOME0.map(k=>({k,w:BLOCKS[k][1],h:BLOCKS[k][2]}));
 const H={edit:false,view:'3',top:null,sel:null,held:0};
 // The home calendar keeps the present a little below its top edge. Scrolling it by hand holds it still until nobody has touched the screen for three minutes.
@@ -24,6 +24,9 @@ photos(el){const v=photos(),p=v[Math.floor(Date.now()/36e5)%v.length];el.innerHT
 board(el){el.innerHTML=`<button class="h-board" data-go="board" aria-label="Open the whiteboard"><canvas></canvas><span class="link"><h2>${esc(board().t)}</h2></span></button>`;thumb($('canvas',el),board())},
 notes(el){const n=[...S.notes].sort((a,b)=>b.at-a.at)[0];el.innerHTML=n?`<button class="h-note" data-act="note" data-id="${esc(n.id)}"><h2>${esc(n.t||'Untitled')}</h2><p>${esc(plain(n.b))}</p></button>`:`<button class="h-note" data-act="newnote"><h2>Write a note</h2></button>`},
 meals(el){el.innerHTML=`<button class="h-note" style="background:#b9e3a5" data-act="open" data-id="meals"><span>Dinner tonight</span><h2>${esc(dinner()||'Nothing planned')}</h2></button>`},
+// Shortcuts to the apps that are not on the rail, as many as fit, and always the way to all of them.
+apps(el){const w=el.clientWidth-10,h=el.clientHeight-10,n=Math.max(1,Math.floor(w/82)),m=Math.max(1,Math.floor(h/62)),v=blockIds().slice(0,H.fit=n*m-1).map(appOf),k=Math.min(n,v.length+1);
+el.innerHTML=`<div class="h-apps" style="--n:${k}">${v.map(([k,n,c])=>`<button class="${c==='#fff'?'pl':''}" data-go="${k}" style="--c:${c}">${ic(k)}${n}</button>`).join('')}<button class="all" style="grid-column:span ${k-v.length%k}" data-go="apps">${ic('apps')}All apps</button></div>`},
 timer(el){el.innerHTML=`<button class="h-note" style="background:var(--hot)" data-act="open" data-id="timer"><span>Timer</span><b class="tmm"></b></button>`;tShow()}};
 
 /* layout: every block has a place on a 6-wide grid, kept apart for landscape (l), portrait (p) and phones (m, 2 wide) */
@@ -50,7 +53,7 @@ const area=b=>`${b.y+1}/${b.x+1}/span ${b.h}/span ${b.w}`;
 
 function homeV(el){const m=hPlace(),n=cols(),e=H.edit,s=e&&S.home.find(b=>b.k===H.sel),nm=k=>BLOCKS[k][0];
 const step=(a,l,v)=>`<div class="hst" role="group" aria-label="${l}"><span>${l}</span><button class="ib" data-act="hsize" data-id="${a}-" aria-label="Less ${l.toLowerCase()}">${ic('minus')}</button><b>${v}</b><button class="ib" data-act="hsize" data-id="${a}+" aria-label="More ${l.toLowerCase()}">${ic('plus')}</button></div>`;
-el.innerHTML=`${e?`<div class="hbar"><div class="hbs">${s?`<h2>${nm(s.k)}</h2>${m==='m'?'':step('w','Width',s[m].w)}${step('h','Height',s[m].h)}<button class="ib" data-act="hdel" data-id="${s.k}" aria-label="Remove ${nm(s.k)}">${ic('trash')}</button>`:'<h2>Arrange home</h2><span>Drag a block to move it. Pull an edge to resize it.</span>'}</div><button class="btn q" data-act="haddsheet">${ic('plus')}Add</button><button class="btn q" data-act="hreset">Reset</button><button class="btn hot" data-act="arrange">Done</button></div>`:''}
+el.innerHTML=`${e?`<div class="hbar"><div class="hbs">${s?`<h2>${nm(s.k)}</h2>${m==='m'?'':step('w','Width',s[m].w)}${step('h','Height',s[m].h)}${s.k==='apps'?'<button class="btn q" data-act="apblock">Order of apps</button>':''}<button class="ib" data-act="hdel" data-id="${s.k}" aria-label="Remove ${nm(s.k)}">${ic('trash')}</button>`:'<h2>Arrange home</h2><span>Drag a block to move it. Pull an edge to resize it.</span>'}</div><button class="btn q" data-act="haddsheet">${ic('plus')}Add</button><button class="btn q" data-act="hreset">Reset</button><button class="btn hot" data-act="arrange">Done</button></div>`:''}
 <div class="grid ${e?'edit':''} ${H.was?'again':''}" style="--cols:${n}">${S.home.map(b=>`<section class="bk k-${b.k}" data-k="${b.k}" style="grid-area:${area(b[m])}"><div class="bi"></div>${e?`<div class="cover ${b===s?'sel':''}" tabindex="0" role="group" aria-label="${nm(b.k)}, ${b[m].w} wide, ${b[m].h} high. Arrow keys move it, Shift and arrow keys resize it."><b>${nm(b.k)}<small>${b[m].w} × ${b[m].h}</small></b>${m==='m'?'':'<i class="hg" data-e="l"></i><i class="hg" data-e="r"></i>'}<i class="hg" data-e="b"></i>${m==='m'?'':'<i class="hg" data-e="bl"></i><i class="hg" data-e="br"></i>'}</div>`:''}</section>`).join('')}
 ${S.home.length?'':`<div class="pad" style="grid-column:1/-1;grid-row:span 3"><h1>Your home is empty</h1><p style="margin:8px 0 16px">Add the blocks you want to see here.</p><button class="btn" data-act="${e?'haddsheet':'arrange'}">Add blocks</button></div>`}</div>`;
 fill(el);H.was=e;if(e)arrange($('.grid',el));

@@ -169,3 +169,17 @@ body{grid-template-rows:minmax(0,1fr) auto}#view{margin:var(--g) var(--g) 0}#vie
 
 /* the hub's own pages, shown beside the rail */
 #hpf{position:fixed;display:block;border:0;z-index:1;border-radius:var(--pr);opacity:0}#hpf.ready{opacity:1}#hpf[hidden]{display:none}.hphold{height:100%}#view:has(>.hphold){background:none}
+
+/* the three that always stay on the rail: Home on a card of its own, Settings and Apps sharing one */
+#rail :is(.hmb,.stb,.apb)::after{content:"";position:absolute;inset:0;z-index:-2;background:light-dark(#dcdcd6,#1b1e22);border-radius:var(--tr);pointer-events:none}
+#rail .stb::after{bottom:-1px;border-radius:var(--tr) var(--tr) 0 0}#rail .apb::after{border-radius:0 0 var(--tr) var(--tr)}
+@media(orientation:portrait),(max-width:700px){#rail .stb::after{inset:0 -1px 0 0;border-radius:var(--tr) 0 0 var(--tr)}#rail .apb::after{border-radius:0 var(--tr) var(--tr) 0}}
+
+/* cooking leaves the rail in view */
+@media(orientation:landscape) and (min-width:701px){#cook{padding-left:0}}
+/* the Apps block on the home screen */
+.k-apps .bi{padding:5px;background:var(--bg)}.h-apps button{-webkit-touch-callout:none}.h-apps .pl{background:var(--soft);color:var(--ink)}
+.apcut{grid-column:1/-1;margin:14px 0 0!important}.apcut[hidden]{display:none}.apt.no{opacity:.7}.apnote{margin-top:20px}
+.h-apps{height:100%;display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));grid-auto-rows:minmax(0,1fr);gap:5px}
+.h-apps button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:0;border-radius:17px;background:var(--c);color:#111316;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden}
+.h-apps .all{background:var(--ink);color:var(--bg)}
