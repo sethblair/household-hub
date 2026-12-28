@@ -241,6 +241,7 @@ class HubTest {
         assertEquals("Mac & cheese is already in Meals.", send("https%3A%2F%2F93.184.216.34%2Fmac%3Fa%3D1%26b%3D2"))
         assertTrue(send("https://93.184.216.34/none").startsWith("No recipe")); assertTrue(send("hello").startsWith("No link")); assertTrue(send("").startsWith("No link"))
         for (u in listOf("https://127.0.0.1/", "https://192.168.1.1/", "https://100.90.1.2/", "http://localhost/")) assertTrue(send(u).startsWith("That link can't"), u)
+        assertTrue(send("https://nowhere.invalid/a").startsWith("The tablet can't find nowhere.invalid."))
         assertEquals(1, waiting().size)
         repeat(30) { send("https://93.184.216.34/$it") }; assertEquals(Share.MOST, waiting().size)
 
@@ -289,6 +290,12 @@ class HubTest {
         assertEquals(listOf(Share.Line("https://a.example/x?y=1&z=2", "Lib")), Share.lines(enc("Lib | https://a.example/x?y=1&z=2#top")))
         assertEquals(listOf(Share.Line("https://food.example/a%20b")), Share.lines(enc("Stew | Food\nhttps://food.example/a%20b\nhttps://food.example/a%20b")), "a page's title comes with its link")
         assertEquals(listOf(Share.Line("https://food.example/a?x=1&y=2")), Share.lines("https://food.example/a?x=1&y=2"), "as it is, from a button made earlier")
+        // The button's own address was encoded along with the link, or the link was already encoded inside it.
+        val own = "http://100.90.1.2:8420/send/${"k".repeat(43)}?link="
+        for (x in listOf(enc(own + "https://food.example/a?x=1&y=2"), enc(own + enc("https://food.example/a?x=1&y=2")), own + "https://food.example/a?x=1&y=2", own + enc("https://food.example/a?x=1&y=2")))
+            assertEquals(listOf(Share.Line("https://food.example/a?x=1&y=2")), Share.lines(x), x)
+        assertEquals(2, Share.lines(enc(own + "A | https://a.example/x\nB | https://b.example/x")).size)
+        assertEquals(emptyList(), Share.lines(enc(own + own + own)))
         for (bad in listOf("", "%", "%zz", enc("a | b | c"), enc("file:///etc/passwd"), enc("| |"))) assertEquals(emptyList(), Share.lines(bad), bad)
     }
     private fun sha(s: String) = java.security.MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }

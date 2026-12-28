@@ -377,7 +377,7 @@ class Hub(private val store: Store, private val web: (String) -> ByteArray?, val
         try {
             if (got.size > 1) return calendars(phone, got)
             val x = got.single()
-            if (!withContext(Dispatchers.IO) { Recipes.allowed(x.url) }) return "That link can't be used. Share a page from a public website."
+            if (!withContext(Dispatchers.IO) { Recipes.allowed(x.url) }) return refused(x.url)
             // A line from the Sources list says itself what it is.
             val found = if (x.name.isNotEmpty() || x.words.isNotEmpty()) null else runCatching { recipes.read(x.url) }.getOrElse { return "That website didn't let the tablet read the page." }
             if (found == null) return calendars(phone, got)
@@ -396,13 +396,21 @@ class Hub(private val store: Store, private val web: (String) -> ByteArray?, val
         } finally { reading.release() }
     }
 
+    /** Names the website, so it shows when the phone sent something else than was meant. */
+    private suspend fun refused(url: String): String {
+        val site = url.substringAfter("://").substringBefore('/').substringBefore('?').take(60)
+        return if (withContext(Dispatchers.IO) { Recipes.found(url) }) "That link can't be used, because $site is not a public website."
+        else "The tablet can't find $site. Check that the tablet is online, then try again."
+    }
+
     /** Adds calendars to Around town. Only those that can be read, so a wrong link is noticed on the phone and not later on the tablet. */
     private suspend fun calendars(phone: Device, got: List<Share.Line>): String {
         val read = got.chunked(3).flatMap { some -> coroutineScope { some.map { x -> async {
             x to if (withContext(Dispatchers.IO) { Recipes.allowed(Around.address(x.url)) }) around.read(x.url) else null
         } }.awaitAll() } }
         val (good, bad) = read.partition { it.second != null }
-        if (good.isEmpty()) return if (got.size == 1) "No recipe or calendar was found there." else "None of those could be read as a calendar."
+        if (good.isEmpty()) return if (withContext(Dispatchers.IO) { got.none { Recipes.found(it.url) } }) refused(got[0].url)
+            else if (got.size == 1) "No recipe or calendar was found there." else "None of those could be read as a calendar."
         if (store.devices().none { it.id == phone.id }) return REMOVED
         var added = listOf<String>(); var there = 0; var full = 0
         withContext(Dispatchers.IO) {

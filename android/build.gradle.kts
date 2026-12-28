@@ -10,8 +10,8 @@ android {
         applicationId = "app.householdhub"
         minSdk = 28
         targetSdk = 35
-        versionCode = 33
-        versionName = "0.33"
+        versionCode = 34
+        versionName = "0.34"
         // The folder that holds latest.json and the app files, ending in "/". Empty means updates are only sent from a paired browser.
         resValue("string", "update_source", providers.gradleProperty("updateSource").getOrElse(""))
     }

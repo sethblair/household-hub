@@ -23,6 +23,7 @@ object Share {
     const val MOST_SENT = 6000
     private const val LONGEST = 2000
     private val START = Regex("(https?|webcal)://", RegexOption.IGNORE_CASE)
+    private val OWN = Regex("^\\s*https?://[^/\\s]{1,200}/send/[\\w-]{20,200}\\?link=", RegexOption.IGNORE_CASE)
     private val WHOLE = Regex("(https?|webcal)://[^\\s<>\"|]+", RegexOption.IGNORE_CASE)
     private val END = Regex("%20|%0A|%0D|[\\s+<>\"]", RegexOption.IGNORE_CASE)
     private val TAG = Regex("<[^<>]{0,200}>")
@@ -47,6 +48,7 @@ object Share {
      */
     fun lines(sent: String): List<Line> {
         if (sent.length > MOST_SENT) return emptyList()
+        unwrapped(sent)?.let { return lines(it) }
         // Not encoded: a link as it is, so every "%" and "&" in it is its own.
         if (START.containsMatchIn(sent)) return listOfNotNull(link(sent)?.let { Line(it) })
         // A "+" is a plus here. Only forms use it for a space.
@@ -57,6 +59,18 @@ object Share {
             if (at >= 0 && parts.size > 1) listOfNotNull(tidy(parts[at])?.let { Line(it, if (at > 0) short(parts[0], 40) else "", short(parts.drop(at + 1).filter { w -> w.isNotEmpty() }.joinToString(", "), 200)) })
             else WHOLE.findAll(line).mapNotNull { m -> tidy(m.value)?.let { Line(it) } }.toList()
         }.distinctBy { it.url }
+    }
+
+    /**
+     * The button's own address can end up in what it sends, when it is pasted one step too early in the shortcut. Only what
+     * comes after it was shared. Null when it is not there.
+     */
+    private fun unwrapped(sent: String): String? {
+        val plain = if (START.containsMatchIn(sent)) sent else runCatching { java.net.URLDecoder.decode(sent.replace("+", "%2B"), "UTF-8") }.getOrNull() ?: return null
+        val own = OWN.find(plain) ?: return null
+        val rest = plain.substring(own.range.last + 1)
+        // Out of its wrapping this is plain text. It is encoded again, so that a list is still read as a list.
+        return if (START.containsMatchIn(rest)) java.net.URLEncoder.encode(rest, "UTF-8").replace("+", "%20") else rest
     }
 
     private fun tidy(url: String) = ("https://" + url.substringAfter("://").substringBefore('#')).takeIf { it.length in 12..LONGEST }

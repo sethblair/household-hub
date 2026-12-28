@@ -86,6 +86,10 @@ class Recipes(private val fetch: (String, Int) -> Page = ::download) {
             return all.isNotEmpty() && all.all(::isPublic)
         }
 
+        /** Whether this device can find a website at all. When it cannot, the link is not to blame. */
+        fun found(url: String, lookup: (String) -> List<InetAddress> = { InetAddress.getAllByName(it).toList() }) =
+            runCatching { lookup(URI(url).host).isNotEmpty() }.getOrDefault(false)
+
         private fun isPublic(a: InetAddress): Boolean {
             if (a.isAnyLocalAddress || a.isLoopbackAddress || a.isLinkLocalAddress || a.isSiteLocalAddress || a.isMulticastAddress) return false
             val b = a.address.map { it.toInt() and 0xff }
