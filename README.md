@@ -64,9 +64,9 @@ A routine sets several lights and plugs at once: at a time, around sunrise or su
 
 Settings lists public calendars and closings lists to read, such as a library's. The hub fetches them (`Around.kt`), follows only public web addresses, and keeps answers for two hours, or ten minutes for closings. The list is the household's own data and is not in this project.
 
-## Recipes from a phone
+## Send from a phone
 
-`/share` makes a key for one phone's share button and shows it as a code for the camera. The page it opens on the phone gives the steps for Apple's Shortcuts app. The button opens `/send/<key>?link=<page>`. The hub checks that the page holds a recipe and puts the link in `mealin` (`Share.kt`), and the next open screen turns it into a recipe. A key can only add recipe links. It is listed on the Devices page and can be removed there.
+`/share` makes a key for one phone's share button and shows it as a code for the camera. The page it opens on the phone has a box to send a link from, and gives the steps for Apple's Shortcuts app. The button opens `/send/<key>?link=<what was shared>`. A page that holds a recipe goes to `mealin` (`Share.kt`), and the next open screen turns it into a recipe. A calendar or closings list, or up to 12 of them on lines like `Name | link | words to watch for`, goes to Around town's sources once the hub has read it. A key can only add these. It is listed on the Devices page and can be removed there.
 
 ## Test
 

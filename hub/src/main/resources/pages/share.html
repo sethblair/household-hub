@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Recipes from a phone</title>
+<title>Send from a phone</title>
 <link rel="stylesheet" href="/font.css">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#17191c);--ink:light-dark(#111316,#f0f2f4);--mut:light-dark(#5a5f66,#a2abb5);--line:light-dark(#d9d9d4,#2c323a)}
@@ -18,12 +18,12 @@ ul{list-style:none;margin:0;padding:0}li{display:flex;flex-wrap:wrap;align-items
 ol{margin:0;padding:0 0 0 1.4em}li{display:list-item;min-height:0;border:0;margin:0 0 14px;padding-left:6px}li::marker{font-weight:700}
 #q{display:block;width:min(320px,80vw);background:#fff;padding:16px;margin:24px 0}#u{font-size:16px}.btn{display:inline-block;border-radius:26px;font-weight:600;padding:13px 24px;background:var(--ink);color:var(--bg);text-decoration:none}[hidden]{display:none!important}
 </style></head><body><main>
-<p><a href="/">Back to home</a></p><h1>Recipes from a phone</h1>
-<p>Add a button to an iPhone's share menu that sends a recipe page straight to Meals. You set it up once for each phone.</p>
+<p><a href="/">Back to home</a></p><h1>Send from a phone</h1>
+<p>Add a button to an iPhone's share menu that sends a recipe to Meals, or a calendar to Around town. You set it up once for each phone.</p>
 <button id="go">Show the code</button>
 <div id="s" hidden><svg id="q" role="img" aria-label="Code for the phone's camera" shape-rendering="crispEdges"><path fill="#000"/></svg>
 <ol><li>Turn on Tailscale on the phone.</li><li>Point the phone's camera at this code and open the page it finds.</li><li>Follow the steps on the phone.</li></ol>
-<p>The button can only add recipe links. It can't see anything else here. You can remove it under <a href="/devices">Devices</a>.</p></div>
+<p>The button can only add recipes and calendars. It can't see anything else here. You can remove it under <a href="/devices">Devices</a>.</p></div>
 <p class="err" id="e" role="status"></p>
 <script>
 const $=i=>document.getElementById(i);

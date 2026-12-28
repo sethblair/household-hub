@@ -43,14 +43,14 @@ class Around(
         val text = fetch(page)
         val today = Instant.ofEpochMilli(now()).atZone(zone()).toLocalDate()
         return when {
-            text.trimStart('\uFEFF', ' ', '\r', '\n').startsWith("BEGIN:VCALENDAR") -> answer("events", feed(text, today))
+            text.trimStart('\uFEFF', ' ', '\r', '\n').startsWith("BEGIN:VCALENDAR") -> answer("events", feed(text, today), name = NAME.find(text)?.groupValues?.get(1)?.replace("\\", "")?.let(::plain))
             "article-content--wrap closings" in text -> answer("closings", closings(text), Regex("Update (\\d[\\d/]{5,9} [\\d:]{4,8} [AP]M)").find(text)?.groupValues?.get(1))
             else -> error("nothing to read there")
         }
     }
 
-    private fun answer(kind: String, items: List<JsonObject>, listed: String? = null) = buildJsonObject {
-        put("kind", kind); put("at", now()); listed?.let { put("listed", it) }; put("items", JsonArray(items.take(MOST_ITEMS)))
+    private fun answer(kind: String, items: List<JsonObject>, listed: String? = null, name: String? = null) = buildJsonObject {
+        put("kind", kind); put("at", now()); name?.ifBlank { null }?.let { put("name", it) }; listed?.let { put("listed", it) }; put("items", JsonArray(items.take(MOST_ITEMS)))
     }
 
     private fun feed(text: String, today: LocalDate): List<JsonObject> {
@@ -86,6 +86,8 @@ class Around(
         private const val MOST_ITEMS = 800
         private const val MOST_STEPS = 500_000L
         private const val DAYS = 60L
+        /** What a feed calls itself. */
+        private val NAME = Regex("^X-WR-CALNAME[^:\\r\\n]{0,80}:([^\\r\\n]{1,200})", RegexOption.MULTILINE)
         private const val LONGEST_MS = 366 * 24 * 3600_000L
 
         /** People paste the page they look at. Where that page has a feed at a known place, use the feed. */

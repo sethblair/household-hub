@@ -110,11 +110,11 @@ class HubTest {
     private class Ctx(val client: HttpClient)
 
     // Runs the real server on a free port, so address checks see real addresses.
-    private fun hub(recipes: Recipes = Recipes(), block: suspend Ctx.(Hub) -> Unit) = runBlocking {
+    private fun hub(recipes: Recipes = Recipes(), around: Around = Around(), block: suspend Ctx.(Hub) -> Unit) = runBlocking {
         val web = File(dir, "web").apply { mkdirs() }
         File(web, "index.html").writeText("<script src=\"data.js\"></script><script>boot()</script>")
         File(dir, "secret.txt").writeText("secret")
-        val h = Hub(Store(File(dir, "data")), folder(web), recipes = recipes)
+        val h = Hub(Store(File(dir, "data")), folder(web), recipes = recipes, around = around)
         val server = embeddedServer(CIO, port = 0, host = "127.0.0.1") { h.install(this) }.start()
         val port = server.engine.resolvedConnectors().first().port
         val client = HttpClient(io.ktor.client.engine.cio.CIO) {
@@ -231,7 +231,7 @@ class HubTest {
         } finally { dir.deleteRecursively() }
     }
 
-    @Test fun `a phone's share button can add recipe links and nothing else`() = hub(Recipes { u, _ -> if ("none" in u) Recipes.Page("text/html", "<p>".toByteArray()) else Recipes.Page("text/html", """<script type="application/ld+json">{"@type":"Recipe","name":"Mac &amp; cheese","recipeIngredient":["1 onion"]}</script>""".toByteArray()) }) { h ->
+    @Test fun `a phone's share button can add recipe links and nothing else`() = hub(Recipes { u, _ -> if ("none" in u) Recipes.Page("text/html", "<p>".toByteArray()) else Recipes.Page("text/html", """<script type="application/ld+json">{"@type":"Recipe","name":"Mac &amp; cheese","recipeIngredient":["1 onion"]}</script>""".toByteArray()) }, Around(fetch = { error("no calendar") })) { h ->
         val (phone, key) = h.pairing.trust("Phone", Share.KIND); val screen = pair(h)
         suspend fun send(q: String) = client.get("/send/$key?link=$q").bodyAsText()
         suspend fun waiting() = (Json.parseToJsonElement(client.get("/api/docs") { header("Cookie", screen) }.bodyAsText()).jsonObject["mealin"]?.jsonObject?.get("value") as? JsonArray).orEmpty()
@@ -254,6 +254,42 @@ class HubTest {
         assertEquals(HttpStatusCode.Forbidden, client.get("/send/$key") { header("Host", "evil.example") }.status)
         assertEquals(HttpStatusCode.OK, client.delete("/api/devices/${phone.id}") { json(""); header("Cookie", screen) }.status)
         assertEquals(HttpStatusCode.Forbidden, client.get("/send/$key?link=https://93.184.216.34/late").status)
+    }
+    @Test fun `a phone can send calendars to Around town`() {
+        val feed = "BEGIN:VCALENDAR\r\nX-WR-CALNAME;X=1:Story\\, times <b>\r\nEND:VCALENDAR\r\n"; val asked = java.util.Collections.synchronizedList(mutableListOf<String>())
+        hub(Recipes { u, _ -> if ("down" in u) error("down") else Recipes.Page("text/html", (if ("soup" in u) """<script type="application/ld+json">{"@type":"Recipe","name":"Soup"}</script>""" else "<p>").toByteArray()) },
+            Around(fetch = { asked += it; if ("cal" in it) feed else "<p>" })) { h ->
+            val (phone, key) = h.pairing.trust("Phone", Share.KIND); val screen = pair(h)
+            suspend fun send(t: String) = client.get("/send/$key?link=" + java.net.URLEncoder.encode(t, "UTF-8").replace("+", "%20")).bodyAsText()
+            suspend fun list() = (Json.parseToJsonElement(client.get("/api/docs") { header("Cookie", screen) }.bodyAsText()).jsonObject["around"]?.jsonObject?.get("value") as? JsonArray).orEmpty().map { it.jsonObject }
+            val ip = "https://93.184.216.34"
+            // One link. A feed names itself, and webcal is read as https.
+            assertEquals("Added Story, times to Around town.", send("webcal://93.184.216.34/cal1.ics"))
+            assertEquals("$ip/cal1.ics", list().single()["u"]!!.jsonPrimitive.content)
+            assertEquals("That calendar is already in Around town.", send("$ip/cal1.ics"))
+            assertEquals("Soup is on its way to Meals.", send("$ip/soup"))
+            assertEquals("No recipe or calendar was found there.", send("$ip/other"))
+            // A list, with a private address, a page that is no calendar and one that is already there.
+            assertEquals("Added 2 calendars to Around town. Already there: 1. Could not be read: Home, 93.184.216.34.",
+                send("My list\nLibrary | $ip/cal2?a=1&b=x+y%20z | \n\nClosings | $ip/cal3 | Lakeside | Hilltop\n$ip/cal1.ics\nHome | https://192.168.1.1/cal\n$ip/other"))
+            assertTrue(asked.none { "192.168" in it })
+            assertEquals(listOf("Library" to null, "Closings" to "Lakeside, Hilltop"), list().drop(1).map { it["n"]!!.jsonPrimitive.content to it["w"]?.jsonPrimitive?.content })
+            assertEquals("$ip/cal2?a=1&b=x+y%20z", list()[1]["u"]!!.jsonPrimitive.content)
+            // Limits, and a key that was removed.
+            assertTrue(send((1..13).joinToString("\n") { "$ip/cal-$it" }).startsWith("Send up to 12")); assertTrue(send("x".repeat(6100)).startsWith("That is too long"))
+            repeat(5) { r -> send((1..10).joinToString("\n") { "$ip/cal-$r-$it" }) }; assertEquals(Share.MOST_SOURCES, list().size)
+            assertTrue("no room" in send("$ip/cal-last"))
+            h.pairing.let { client.delete("/api/devices/${phone.id}") { json(""); header("Cookie", screen) } }
+            assertEquals(HttpStatusCode.Forbidden, client.get("/send/$key?link=$ip/cal-late").status)
+        }
+    }
+
+    @Test fun `a shared list is read line by line`() {
+        fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8").replace("+", "%20")
+        assertEquals(listOf(Share.Line("https://a.example/x?y=1&z=2", "Lib")), Share.lines(enc("Lib | https://a.example/x?y=1&z=2#top")))
+        assertEquals(listOf(Share.Line("https://food.example/a%20b")), Share.lines(enc("Stew | Food\nhttps://food.example/a%20b\nhttps://food.example/a%20b")), "a page's title comes with its link")
+        assertEquals(listOf(Share.Line("https://food.example/a?x=1&y=2")), Share.lines("https://food.example/a?x=1&y=2"), "as it is, from a button made earlier")
+        for (bad in listOf("", "%", "%zz", enc("a | b | c"), enc("file:///etc/passwd"), enc("| |"))) assertEquals(emptyList(), Share.lines(bad), bad)
     }
     private fun sha(s: String) = java.security.MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }
 

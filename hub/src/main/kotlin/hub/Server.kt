@@ -10,6 +10,9 @@ import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -20,6 +23,7 @@ import java.io.File
 private const val COOKIE = "hub_device"
 private const val MAX_BODY = 20 * 1024 * 1024
 private const val SMALL_BODY = 16 * 1024
+private const val REMOVED = "This share button was removed."
 private const val YEAR = 365 * 24 * 3600
 private val DAY = Regex("\\d{4}-\\d{2}-\\d{2}")
 
@@ -129,7 +133,7 @@ class Hub(private val store: Store, private val web: (String) -> ByteArray?, val
             // the words of the answer, so they say what happened and the status stays 200 once the key is right.
             get("/send/{key}") {
                 val phone = pairing.deviceFor(call.parameters["key"])?.takeIf { it.kind == Share.KIND }
-                    ?: return@get call.respondText("This share button was removed. Set it up again on the tablet.", status = HttpStatusCode.Forbidden)
+                    ?: return@get call.respondText("$REMOVED Set it up again on the tablet.", status = HttpStatusCode.Forbidden)
                 val sent = call.request.queryString()
                 if (!sent.startsWith("link=")) return@get call.page("send.html")
                 call.respondText(receive(phone, sent.removePrefix("link=")))
@@ -364,27 +368,61 @@ class Hub(private val store: Store, private val web: (String) -> ByteArray?, val
 
     private val reading = Semaphore(2)
 
-    /** Takes in a recipe link from a phone. Returns what to tell the person. */
+    /** Takes in what a phone shared. Returns what to tell the person. */
     private suspend fun receive(phone: Device, sent: String): String {
-        val url = Share.link(sent) ?: return "No link came with that. Share the recipe's web page."
+        val got = Share.lines(sent)
+        if (got.isEmpty()) return if (sent.length > Share.MOST_SENT) "That is too long to send at once." else "No link came with that. Share a recipe's web page or a calendar."
+        if (got.size > Share.MOST_LINES) return "Send up to ${Share.MOST_LINES} calendars at a time."
         if (!reading.tryAcquire()) return "Still reading the last one. Try again in a moment."
         try {
-            if (!withContext(Dispatchers.IO) { Recipes.allowed(url) }) return "That link can't be used. Share a recipe from a public website."
-            val found = runCatching { recipes.read(url) }.getOrElse { return "That website didn't let the tablet read the page." }
-                ?: return "No recipe was found on that page."
+            if (got.size > 1) return calendars(phone, got)
+            val x = got.single()
+            if (!withContext(Dispatchers.IO) { Recipes.allowed(x.url) }) return "That link can't be used. Share a page from a public website."
+            // A line from the Sources list says itself what it is.
+            val found = if (x.name.isNotEmpty() || x.words.isNotEmpty()) null else runCatching { recipes.read(x.url) }.getOrElse { return "That website didn't let the tablet read the page." }
+            if (found == null) return calendars(phone, got)
             val title = Share.title(found["name"])
             // Removed on the Devices page while the website was answering.
-            if (store.devices().none { it.id == phone.id }) return "This share button was removed."
+            if (store.devices().none { it.id == phone.id }) return REMOVED
             var full = false; var there = false
             withContext(Dispatchers.IO) {
                 swap(Share.DOC) { l ->
-                    full = l.size >= Share.MOST; val more = if (full) null else Share.add(l, store.all()["recipes"]?.value, url, title)
+                    full = l.size >= Share.MOST; val more = if (full) null else Share.add(l, store.all()["recipes"]?.value, x.url, title)
                     there = !full && more == null
                     more ?: JsonArray(l)
                 }
             }
             return if (full) "Too many recipes are waiting. Open the tablet first." else if (there) "$title is already in Meals." else "$title is on its way to Meals."
         } finally { reading.release() }
+    }
+
+    /** Adds calendars to Around town. Only those that can be read, so a wrong link is noticed on the phone and not later on the tablet. */
+    private suspend fun calendars(phone: Device, got: List<Share.Line>): String {
+        val read = got.chunked(3).flatMap { some -> coroutineScope { some.map { x -> async {
+            x to if (withContext(Dispatchers.IO) { Recipes.allowed(Around.address(x.url)) }) around.read(x.url) else null
+        } }.awaitAll() } }
+        val (good, bad) = read.partition { it.second != null }
+        if (good.isEmpty()) return if (got.size == 1) "No recipe or calendar was found there." else "None of those could be read as a calendar."
+        if (store.devices().none { it.id == phone.id }) return REMOVED
+        var added = listOf<String>(); var there = 0; var full = 0
+        withContext(Dispatchers.IO) {
+            swap(Share.SOURCES) { l ->
+                added = emptyList(); there = 0; full = 0
+                var now = JsonArray(l)
+                for ((x, answer) in good) {
+                    val name = Share.called(x, (answer?.get("name") as? JsonPrimitive)?.contentOrNull)
+                    val more = Share.source(now, x, name)
+                    if (more == null) there++ else if (now.size >= Share.MOST_SOURCES) full++ else { now = more; added = added + name }
+                }
+                now
+            }
+        }
+        return listOfNotNull(
+            when (added.size) { 0 -> null; 1 -> "Added ${added[0]} to Around town."; else -> "Added ${added.size} calendars to Around town." },
+            when { there == 0 -> null; got.size == 1 -> "That calendar is already in Around town."; else -> "Already there: $there." },
+            if (full > 0) "Around town has no room for more. Remove some there first." else null,
+            if (bad.isNotEmpty()) "Could not be read: ${bad.joinToString(", ") { Share.called(it.first, null) }}." else null,
+        ).joinToString(" ")
     }
 
     /** Changes a list that the Mac or a phone fills, again if a screen saved it meanwhile. */
