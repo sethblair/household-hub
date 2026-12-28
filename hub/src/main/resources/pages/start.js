@@ -18,4 +18,4 @@ for(const k in docs){if(HUB.own.has(k))continue;s[k]=docs[k].value;HUB.base[k]=d
 let u={};try{u=JSON.parse(localStorage.getItem('hub-unsent'))||{}}catch{}
 for(const k in u)if(k in old&&!HUB.own.has(k)){s[k]=old[k];HUB.base[k]=u[k].base;HUB.rev[k]=u[k].rev}
 localStorage.setItem(KEY,JSON.stringify(s));if(L.take)localStorage.setItem('hub-look',L.rev)}
-}catch{HUB.offline=true}})();
+else HUB.fresh=true}catch{HUB.offline=true}})();

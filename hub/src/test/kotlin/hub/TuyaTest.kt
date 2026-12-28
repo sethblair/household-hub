@@ -42,6 +42,13 @@ class TuyaTest {
         house.placeTuya(plug, smart[1].ip); house.set(plug, Wish(true, null, null, null)); assertEquals("true", smart[1].dps["2"]!!.jsonPrimitive.content)
         until("both halves") { d -> d.drop(1).all { it.s("on") == "1" && it.s("off") == "0" } }
 
+        // One connection serves many questions, and a part of the news isn't taken for all of it.
+        val before = smart.map { it.calls.get() }
+        repeat(5) { time += 7000; look(); Thread.sleep(150) }
+        assertTrue(smart.zip(before).all { (d, n) -> d.calls.get() - n <= 1 }, "connections are kept")
+        smart[0].news = mapOf("22" to JsonPrimitive(300)); smart[1].news = mapOf("9" to JsonPrimitive(5))
+        time += 7000; look(); Thread.sleep(400); assertEquals(listOf("1", "1", "1"), look().map { it.s("on") })
+
         smart[0].silent = true; until("gone") { it[0].s("off") == "1" }; smart[0].silent = false; until("back") { it[0].s("off") == "0" }
         house.edit(lamp, "Reading lamp", "Den", null); house.setTuya(FakeTuyaCloud.ID, FakeTuyaCloud.SECRET); assertEquals("Reading lamp", look()[0].s("name"))
         house.dropKey("Smart Life"); assertTrue(look().isEmpty()); assertNull(Store(dir).local("key-Smart Life"))
@@ -72,6 +79,11 @@ class TuyaTest {
             asked.send(java.net.DatagramPacket(a, a.size, java.net.InetAddress.getByName(q.s("ip")), TUYA_EAR))
         } } }.apply { isDaemon = true; start() }
         try { assertEquals("127.0.4.7", testTuya(listOf("127.0.4.7")).find(setOf("asked0001111"), 5000)["asked0001111"]?.at?.hostAddress) } finally { asked.close() }
+    }
+
+    @Test fun `on another Wi-Fi`() {
+        house.setTuya(FakeTuyaCloud.ID, FakeTuyaCloud.SECRET); assertEquals("0", house.status().s("away"))
+        assertEquals("1", House(Store(dir), TestVault(), testWiz(emptyList()), tuya = testTuya(), nearby = { false }) { time }.status().s("away"))
     }
 
     /** Made with TinyTuya, so both sides of a mistake can't agree with each other. */

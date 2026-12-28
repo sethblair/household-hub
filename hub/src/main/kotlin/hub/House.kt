@@ -25,7 +25,7 @@ data class Gadget(
 data class Wish(val on: Boolean?, val b: Int?, val k: Int?, val c: String?)
 
 /** The home's lights and plugs. Addresses, names and keys stay on this device and out of backups. */
-class House(private val store: Store, private val vault: Vault?, private val wiz: Wiz = Wiz(), private val govee: Govee = Govee(), private val cloud: TuyaCloud = TuyaCloud(), private val tuya: TuyaLan = TuyaLan(), private val now: () -> Long = System::currentTimeMillis) {
+class House(private val store: Store, private val vault: Vault?, private val wiz: Wiz = Wiz(), private val govee: Govee = Govee(), private val cloud: TuyaCloud = TuyaCloud(), private val tuya: TuyaLan = TuyaLan(), private val nearby: (InetAddress) -> Boolean = Wiz::nearby, private val now: () -> Long = System::currentTimeMillis) {
     class Problem(message: String, val code: String = "") : Exception(message)
     private data class Live(val on: Boolean = false, val b: Int? = null, val k: Int? = null, val c: String? = null, val seen: Boolean = false, val misses: Int = 0, val setAt: Long = 0, val readAt: Long = 0)
 
@@ -77,6 +77,9 @@ class House(private val store: Store, private val vault: Vault?, private val wiz
                     for (m in listOf(WIZ, GOVEE, TUYA)) putJsonObject(m) { put("key", hasKey(m)); if (m == TUYA) put("lost", gadgets.count { it.tuya != null && it.at.isEmpty() }); put("devices", gadgets.count { it.src == m }); notes[m]?.let { put("problem", it) } }
                 }
                 put("devices", JsonArray(gadgets.map(::shown)))
+                // Wiz and Smart Life are only reached on their own Wi-Fi. Without this, a tablet on another one just shows them all as silent.
+                val local = gadgets.filter { it.src != GOVEE && it.at.isNotEmpty() }
+                put("away", if (local.isNotEmpty() && local.none { g -> state(g.id).let { it.seen && it.misses < MISSES } || nearby(InetAddress.getByName(g.at.substringBefore('|'))) }) 1 else 0)
             }
         }
     }
@@ -143,11 +146,12 @@ class House(private val store: Store, private val vault: Vault?, private val wiz
             try {
                 val keys = tuyaKeys()
                 val pool = java.util.concurrent.Executors.newFixedThreadPool(8)
-                mine.filter { it.at.isNotEmpty() }.groupBy { it.tuya!!.device }.forEach { (device, parts) ->
+                // A silent device is asked less often, so it gets a rest and the others don't wait for it.
+                mine.filter { it.at.isNotEmpty() && state(it.id).let { s -> s.misses < MISSES || start - s.readAt >= TUYA_REST } }.groupBy { it.tuya!!.device }.forEach { (device, parts) ->
                     pool.execute {
                         val key = keys[device]
                         val got = if (key == null) null else runCatching { synchronized(line(device)) { tuya.read(place(parts[0]), device, key, parts.flatMap { it.tuya!!.all }) } }.getOrNull()
-                        for (g in parts) keep(g.id, start) { s -> if (got == null) s.copy(misses = s.misses + 1) else g.tuya!!.reading(got).let { r -> s.copy(on = r.on, b = r.brightness ?: s.b, k = r.kelvin ?: s.k, c = sameColor(s.c, r.color), misses = 0) } }
+                        for (g in parts) keep(g.id, start) { s -> if (got == null) s.copy(misses = s.misses + 1) else g.tuya!!.reading(got).let { r -> s.copy(on = if (g.tuya.switch in got) r.on else s.on, b = r.brightness ?: s.b, k = r.kelvin ?: s.k, c = sameColor(s.c, r.color), misses = 0) } }
                     }
                 }
                 pool.shutdown(); pool.awaitTermination(1, java.util.concurrent.TimeUnit.MINUTES)
@@ -344,6 +348,7 @@ class House(private val store: Store, private val vault: Vault?, private val wiz
         const val TUYA = "Smart Life"
         const val NEW = "New devices"
         private const val TUYA_EVERY = 6000L
+        private const val TUYA_REST = 60_000L
         private const val TUYA_LOOK_AGAIN = 600_000L
         private const val TUYA_SEARCH_AGAIN = 3_600_000L
         private val TUYA_ID = Regex("[0-9a-zA-Z]{12,40}")

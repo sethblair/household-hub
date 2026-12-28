@@ -15,7 +15,7 @@ const want=await own(A),plain=await own(B);await until(async()=>(await A.evaluat
 h.kill('SIGKILL');await new Promise(r=>h.on('exit',r));start();await until(async()=>(await fetch(U+'pair')).ok,'back');
 await A.goto(U);assert.equal(await own(A),want);console.log('ok settings after a power cut');
 await until(()=>A.evaluate(()=>HUB.look.sent&&!localStorage.getItem('hub-unsent')),'all sent');
-await A.evaluate(()=>{Object.defineProperty(window,'flush',{value(){}});removeEventListener('pagehide',flush);localStorage.clear()});
+// A new browser with the same key has none of the old one's storage.
 const c=A.context(),keep=await c.cookies();const A2=await b.newContext({viewport:{width:1280,height:800},locale:'en-US'});await A2.addCookies(keep);await c.close();
 const N=await A2.newPage();N.on('pageerror',e=>errs.push(e.message));await N.route(/^https?:\/\/(?!localhost)/,r=>r.abort());await N.goto(U);
 assert.equal(await own(N),want);console.log('ok settings after the browser lost its storage');

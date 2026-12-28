@@ -213,6 +213,9 @@ class Wiz(
         }
 
         /** The network's shared address and every single address on it. */
+        /** Whether an address is on the network that this device is on now. */
+        fun nearby(a: InetAddress): Boolean = a.isLoopbackAddress || runCatching { home().any { n -> (32 - n.networkPrefixLength).let { number(a) shr it == number(n.address) shr it } } }.getOrDefault(true)
+
         /** This device's own addresses at home. */
         fun ownAddresses(): List<InetAddress> = runCatching { home().map { it.address } }.getOrDefault(emptyList())
 

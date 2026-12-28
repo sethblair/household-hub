@@ -66,11 +66,13 @@ let changed=false,waiting=false;
 // Dinners are shared by date. The old undated list never leaves this screen.
 if(typeof dinners==='function'){dinners();delete S.meals}
 // The seed goes first: a screen that sees today's seed will not move the sample dates again.
-for(const k of new Set(['seed',...Object.keys(docs),...Object.keys(S)])){if(HUB.own.has(k))continue;
+// A screen that opened before anything was shared has only made-up values, so the hub's count.
+// `v` goes last: until it is there, a new screen starts from its own samples and not from half of the shared data.
+for(const k of[...new Set(['seed',...Object.keys(docs),...Object.keys(S)])].sort((a,b)=>(a==='v')-(b==='v'))){if(HUB.own.has(k))continue;
 const d=docs[k],mine=S[k];
 if(d&&d.rev!==HUB.rev[k]){
 if(!idle()&&!same(d.value,mine)){waiting=true;continue}
-const theirs=safe(k,d.value),m=mine===undefined?theirs:merge(HUB.base[k],mine,theirs,k==='timers');
+const theirs=safe(k,d.value),m=mine===undefined||(HUB.fresh&&HUB.base[k]===undefined&&!Array.isArray(theirs))?theirs:merge(HUB.base[k],mine,theirs,k==='timers');
 HUB.base[k]=copy(theirs);HUB.rev[k]=d.rev;
 if(!same(m,mine)){S[k]=copy(m);changed=true}}
 if(S[k]!==undefined&&!same(S[k],HUB.base[k])){const v=copy(S[k]);

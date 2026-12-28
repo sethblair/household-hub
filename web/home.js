@@ -33,7 +33,11 @@ const hMin=(k,m)=>{const[, , ,w,h]=BLOCKS[k];return[m==='m'?1:m==='p'?Math.max(k
 const hits=(a,b)=>a.x<b.x+b.w&&b.x<a.x+a.w&&a.y<b.y+b.h&&b.y<a.y+a.h;
 // Blocks rise until something is in the way, so the grid never has empty rows.
 function hPack(v){const out=[];v.sort((a,b)=>a.y-b.y||a.x-b.x).forEach(b=>{while(out.some(o=>hits(o,b)))b.y++;while(b.y>0&&!out.some(o=>hits(o,{...b,y:b.y-1})))b.y--;out.push(b)});return out}
-function hPlace(){const m=homeMode(),n=cols(),done=S.home.filter(b=>b[m]).map(b=>b[m]);
+// A saved layout can come from another screen, so nothing in it is trusted: only known blocks, once each, with whole numbers that fit the grid. A place that does not fit is dropped and found again.
+const whole=(v,lo,hi)=>Number.isInteger(v)&&v>=lo&&v<=hi;
+function hFix(v){if(!Array.isArray(v))return homeReset();const seen=new Set;return v.flatMap(b=>{if(typeof b?.k!=='string'||!Object.hasOwn(BLOCKS,b.k)||seen.has(b.k))return[];seen.add(b.k);
+const[,w,h]=BLOCKS[b.k],o={k:b.k,w:whole(b.w,1,6)?b.w:w,h:whole(b.h,1,12)?b.h:h};for(const m of['l','p','m']){const q=b[m],n=m==='m'?2:6;if(q&&whole(q.w,1,n)&&whole(q.h,1,12)&&whole(q.x,0,n-q.w)&&whole(q.y,0,200))o[m]={x:q.x,y:q.y,w:q.w,h:q.h}}return[o]})}
+function hPlace(){S.home=hFix(S.home);const m=homeMode(),n=cols(),done=S.home.filter(b=>b[m]).map(b=>b[m]);
 S.home.forEach(b=>{if(b[m])return;const s={x:0,y:0,w:m==='m'?2:m==='p'?(b.w>=3?6:3):b.w,h:b.h};find:for(;;s.y++)for(s.x=0;s.x<=n-s.w;s.x++)if(!done.some(o=>hits(o,s)))break find;b[m]=s;done.push(s)});return m}
 // Puts one block somewhere or gives it a new size. Others make room: beside it they get narrower if they can, otherwise they move.
 function hTry(base,k,to,sizing){const m=homeMode(),v=base.map(b=>({...b})),me=v.find(b=>b.k===k),rest=v.filter(b=>b!==me);Object.assign(me,to);
@@ -44,7 +48,7 @@ const hNow=()=>{const m=hPlace();return S.home.map(b=>({k:b.k,...b[m]}))};
 const hKeep=v=>{const m=homeMode();v.forEach(({k,...g})=>S.home.find(b=>b.k===k)[m]=g);S.home.sort((a,b)=>a[m].y-b[m].y||a[m].x-b[m].x)};
 const area=b=>`${b.y+1}/${b.x+1}/span ${b.h}/span ${b.w}`;
 
-function homeV(el){S.home=(S.home||homeReset()).filter(b=>BLOCKS[b.k]);const m=hPlace(),n=cols(),e=H.edit,s=e&&S.home.find(b=>b.k===H.sel),nm=k=>BLOCKS[k][0];
+function homeV(el){const m=hPlace(),n=cols(),e=H.edit,s=e&&S.home.find(b=>b.k===H.sel),nm=k=>BLOCKS[k][0];
 const step=(a,l,v)=>`<div class="hst" role="group" aria-label="${l}"><span>${l}</span><button class="ib" data-act="hsize" data-id="${a}-" aria-label="Less ${l.toLowerCase()}">${ic('minus')}</button><b>${v}</b><button class="ib" data-act="hsize" data-id="${a}+" aria-label="More ${l.toLowerCase()}">${ic('plus')}</button></div>`;
 el.innerHTML=`${e?`<div class="hbar"><div class="hbs">${s?`<h2>${nm(s.k)}</h2>${m==='m'?'':step('w','Width',s[m].w)}${step('h','Height',s[m].h)}<button class="ib" data-act="hdel" data-id="${s.k}" aria-label="Remove ${nm(s.k)}">${ic('trash')}</button>`:'<h2>Arrange home</h2><span>Drag a block to move it. Pull an edge to resize it.</span>'}</div><button class="btn q" data-act="haddsheet">${ic('plus')}Add</button><button class="btn q" data-act="hreset">Reset</button><button class="btn hot" data-act="arrange">Done</button></div>`:''}
 <div class="grid ${e?'edit':''} ${H.was?'again':''}" style="--cols:${n}">${S.home.map(b=>`<section class="bk k-${b.k}" data-k="${b.k}" style="grid-area:${area(b[m])}"><div class="bi"></div>${e?`<div class="cover ${b===s?'sel':''}" tabindex="0" role="group" aria-label="${nm(b.k)}, ${b[m].w} wide, ${b[m].h} high. Arrow keys move it, Shift and arrow keys resize it."><b>${nm(b.k)}<small>${b[m].w} × ${b[m].h}</small></b>${m==='m'?'':'<i class="hg" data-e="l"></i><i class="hg" data-e="r"></i>'}<i class="hg" data-e="b"></i>${m==='m'?'':'<i class="hg" data-e="bl"></i><i class="hg" data-e="br"></i>'}</div>`:''}</section>`).join('')}

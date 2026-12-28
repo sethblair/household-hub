@@ -105,6 +105,10 @@ class FakeTuya(val ip: String, val id: String, val key: String, val version: Str
     val dps = java.util.concurrent.ConcurrentHashMap(start)
     @Volatile var loud = loud
     @Volatile var silent = false
+    /** How many connections were made. */
+    val calls = java.util.concurrent.atomic.AtomicInteger()
+    /** Something to say before the next answer, as when a person used the switch. */
+    @Volatile var news: Map<String, JsonElement>? = null
     // The test before this one may still be letting go of the address.
     private val server = generateSequence { Thread.sleep(50); runCatching { ServerSocket(TUYA_PORT, 5, InetAddress.getByName(ip)) } }.take(100).firstNotNullOf { it.getOrNull() }
     private val modern = version == "3.4"
@@ -123,6 +127,7 @@ class FakeTuya(val ip: String, val id: String, val key: String, val version: Str
     }
 
     private fun talk(s: Socket) {
+        calls.incrementAndGet()
         val real = key.toByteArray(); var k = real; var mine = ByteArray(0); val theirs = ByteArray(16) { it.toByte() }
         val input = java.io.DataInputStream(s.getInputStream())
         fun say(command: Int, body: String) = s.getOutputStream().write(TuyaLan.pack55aa(1, command, ByteArray(4) + if (body.isEmpty()) ByteArray(0) else aes(true, k, body.toByteArray()), k.takeIf { modern }))
@@ -137,6 +142,7 @@ class FakeTuya(val ip: String, val id: String, val key: String, val version: Str
             // Like real ones, it answers a stranger too, locked with its own key.
             if (!modern) p = runCatching { aes(false, k, p) }.getOrNull() ?: run { say(command, "json obj data unvalid"); return }
             val q = Json.parseToJsonElement(String(p)).jsonObject
+            news?.let { n -> news = null; dps += n; say(8, JsonObject(mapOf("dps" to JsonObject(n))).toString()) }
             if (command == 10 || command == 16) say(command, JsonObject(mapOf("dps" to JsonObject(dps.toMap()))).toString())
             else { dps += ((q["data"] ?: q).jsonObject["dps"]!!.jsonObject); say(command, "") }
         }

@@ -93,6 +93,7 @@ class TuyaLan(
         val end = System.nanoTime() + limitMs * 1_000_000
         val found = java.util.concurrent.ConcurrentHashMap<String, Place>()
         fun open() = System.nanoTime() < end && found.size < wanted.size
+        wanted.keys.forEach(::free)
         val here = answering(everyone().filter { atHome(it) && it !in known })
         if (here.isEmpty()) return Sweep(found, 0)
         val pool = java.util.concurrent.Executors.newFixedThreadPool(minOf(here.size, 16)) { r -> Thread(r).apply { isDaemon = true } }
@@ -133,7 +134,7 @@ class TuyaLan(
             val place = Place(at, version); val name = "${at.hostAddress} $id $version"
             if (System.currentTimeMillis() - (wrong[name] ?: 0) < FORGET_MS) return null
             repeat(3) {
-                try { read(place, id, w.key, w.points, QUICK_MS); return id to place }
+                try { readOnce(place, id, w.key, w.points, QUICK_MS); return id to place }
                 catch (_: java.net.ConnectException) { Thread.sleep(1000) } catch (_: IOException) { wrong[name] = System.currentTimeMillis(); return null }
             }
             return null
@@ -157,28 +158,69 @@ class TuyaLan(
         if (parts.size != 4) return null
         val at = InetAddress.getByAddress(ByteArray(4) { parts[it].toByte() })
         if (!atHome(at)) return null
-        return listOf("3.3", "3.4", "3.5", "3.1").firstOrNull { v -> runCatching { read(Place(at, v), id, key, points) }.isSuccess }?.let { Place(at, it) }
+        free(id)
+        return listOf("3.3", "3.4", "3.5", "3.1").firstOrNull { v -> runCatching { readOnce(Place(at, v), id, key, points) }.isSuccess }?.let { Place(at, it) }
     }
+
+    /** One device's connection. Some devices stop answering after a few thousand new ones, so it stays open while it is in use. */
+    private inner class Line(var place: Place? = null, var key: ByteArray? = null, var link: Link? = null, var usedAt: Long = 0) {
+        fun hangUp() { link?.close(); link = null }
+    }
+    private val lines = java.util.concurrent.ConcurrentHashMap<String, Line>()
+    private var closer: Thread? = null
+
+    private fun <T> talk(place: Place, id: String, key: ByteArray, say: (Link) -> T): T {
+        val line = lines.getOrPut(id) { Line() }
+        synchronized(line) {
+            if (line.place != place || !key.contentEquals(line.key)) line.hangUp()
+            line.place = place; line.key = key
+            val kept = line.link
+            try {
+                if (kept != null) try { kept.again(); return say(kept) } catch (e: Refused) { throw e } catch (_: IOException) { line.hangUp() } // it had ended, so try a new one
+                return say(Link(place, key).also { line.link = it })
+            } catch (e: Exception) { line.hangUp(); throw e } finally { line.usedAt = System.nanoTime(); closeUnused() }
+        }
+    }
+
+    /** Devices end a silent connection after about 30 seconds. Ending it here first is cleaner. */
+    @Synchronized private fun closeUnused() {
+        if (closer != null) return
+        closer = Thread {
+            while (true) {
+                Thread.sleep(5000)
+                lines.values.forEach { l -> synchronized(l) { if (System.nanoTime() - l.usedAt > KEEP_MS * 1_000_000) l.hangUp() } }
+            }
+        }.apply { isDaemon = true; name = "smart-life-lines"; start() }
+    }
+
+    /** Ends the kept connection, for a device that is about to be asked in another way. */
+    private fun free(id: String) { lines[id]?.let { synchronized(it) { it.hangUp() } } }
 
     /** The device's present values by number. */
-    fun read(place: Place, id: String, key: ByteArray, points: Collection<Int>, waitMs: Int = patienceMs): Map<Int, JsonPrimitive> = Link(place, key, waitMs).use { l ->
+    fun read(place: Place, id: String, key: ByteArray, points: Collection<Int>): Map<Int, JsonPrimitive> = talk(place, id, key) { values(it, place, id, points) }
+
+    /** The same over a connection of its own, for finding out whether this is the right device. */
+    private fun readOnce(place: Place, id: String, key: ByteArray, points: Collection<Int>, waitMs: Int = patienceMs) = Link(place, key, waitMs).use { values(it, place, id, points) }
+
+    private fun values(l: Link, place: Place, id: String, points: Collection<Int>): Map<Int, JsonPrimitive> {
         val t = System.currentTimeMillis() / 1000
-        fun list() = l.send(CONTROL_NEW, buildJsonObject { put("devId", id); put("uid", id); put("t", t.toString()); putJsonObject("dps") { points.forEach { put(it.toString(), JsonNull) } } })
-        when { l.modern -> l.send(QUERY_NEW, JsonObject(emptyMap())); place.version == "3.2" -> list(); else -> l.ask(id) }
-        var listed = false
-        var found: Map<Int, JsonPrimitive>? = null
-        while (found == null) {
-            val frame = l.receive()
+        fun list() { l.byName = true; l.send(CONTROL_NEW, buildJsonObject { put("devId", id); put("uid", id); put("t", t.toString()); putJsonObject("dps") { points.forEach { put(it.toString(), JsonNull) } } }) }
+        when { l.modern -> l.send(QUERY_NEW, JsonObject(emptyMap())); place.version == "3.2" || l.byName -> list(); else -> l.ask(id) }
+        val told = HashMap<Int, JsonPrimitive>()
+        while (true) {
+            val frame = try { l.receive() } catch (e: SocketTimeoutException) { if (told.isEmpty()) throw e else return told }
             // Some older ones only answer when each value is named.
-            if (!listed && !l.modern && "data unvalid" in frame.text) { listed = true; list(); continue }
+            if (!l.byName && !l.modern && "data unvalid" in frame.text) { list(); continue }
             val said = frame.json ?: if (frame.text.isEmpty() || frame.command == HEARTBEAT) continue else throw Refused("the device gave an unreadable answer")
             val dps = said["dps"] ?: (said["data"] as? JsonObject)?.get("dps") ?: continue
-            found = (dps as JsonObject).mapNotNull { (k, v) -> k.toIntOrNull()?.let { n -> (v as? JsonPrimitive)?.let { n to it } } }.toMap()
+            told += (dps as JsonObject).mapNotNull { (k, v) -> k.toIntOrNull()?.let { n -> (v as? JsonPrimitive)?.let { n to it } } }
+            // On an open connection a device also tells what changed by itself. That is only a part, so the full answer is still to come.
+            if (frame.command != STATUS || l.byName) return told
         }
-        found
     }
 
-    fun set(place: Place, id: String, key: ByteArray, values: Map<Int, JsonPrimitive>): Unit = Link(place, key).use { l ->
+    fun set(place: Place, id: String, key: ByteArray, values: Map<Int, JsonPrimitive>): Unit = talk(place, id, key) { l ->
+        l.skip()
         val dps = JsonObject(values.mapKeys { it.key.toString() })
         val t = System.currentTimeMillis() / 1000
         if (l.modern) l.send(CONTROL_NEW, buildJsonObject { put("protocol", 5); put("t", t); putJsonObject("data") { put("dps", dps) } })
@@ -187,7 +229,7 @@ class TuyaLan(
             val frame = l.receive()
             if (frame.command == HEARTBEAT) continue
             if (frame.code != 0 || "data unvalid" in frame.text) throw Refused("the device refused the change")
-            if (frame.command == CONTROL || frame.command == CONTROL_NEW || frame.command == STATUS) return@use
+            if (frame.command == CONTROL || frame.command == CONTROL_NEW || frame.command == STATUS) return@talk
         }
     }
 
@@ -195,14 +237,16 @@ class TuyaLan(
         val json by lazy { runCatching { Json.parseToJsonElement(text) as JsonObject }.getOrNull() }
     }
 
-    /** One short conversation with a device. Most accept only one at a time, so it is never kept open. */
-    private inner class Link(private val place: Place, private val key: ByteArray, waitMs: Int = patienceMs) : AutoCloseable {
+    /** One conversation with a device. Most accept only one at a time. */
+    private inner class Link(private val place: Place, private val key: ByteArray, private val waitMs: Int = patienceMs) : AutoCloseable {
         val modern = place.version == "3.4" || place.version == "3.5"
         private val newest = place.version == "3.5"
         private val head = place.version.toByteArray() + ByteArray(12)
         private val socket = Socket()
         private val input: DataInputStream
-        private val end = System.nanoTime() + waitMs * 2_000_000L
+        private var end = System.nanoTime() + waitMs * 2_000_000L
+        /** This device only tells values that are asked for by number. */
+        var byName = false
         private var session = key
         private var count = 1
 
@@ -229,6 +273,12 @@ class TuyaLan(
             val both = ByteArray(16) { (mine[it].toInt() xor theirs[it].toInt()).toByte() }
             session = if (newest) gcm(true, key, mine.copyOf(12), both, null).copyOf(16) else ecb(true, key, both, pad = false)
         }
+
+        /** Gives a kept connection its time back. */
+        fun again() { end = System.nanoTime() + waitMs * 2_000_000L }
+
+        /** Passes over what the device said while nobody was asking. */
+        fun skip() { while (input.available() > 0) receive() }
 
         fun ask(id: String) = send(QUERY, buildJsonObject { put("gwId", id); put("devId", id); put("uid", id); put("t", (System.currentTimeMillis() / 1000).toString()) })
 
@@ -318,6 +368,7 @@ class TuyaLan(
         /** For trying many keys one after another. */
         private const val QUICK_MS = 2000
         private const val CONNECT_MS = 5000L
+        private const val KEEP_MS = 20_000L
         private const val FORGET_MS = 3_600_000L
         /** The same for every device. It only covers announcements, which hold no secrets. */
         private val shared = MessageDigest.getInstance("MD5").digest("yGAdlopoPVldABfn".toByteArray())
