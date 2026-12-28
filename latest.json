@@ -1,8 +1,8 @@
 {
- "code": 26,
- "name": "0.26",
- "file": "v0.26/household-0.26.apk",
- "sha256": "d3fddf695d3d43ca808ce0fde66cd63745ede0251cbc68e61ceb4258af76bd24",
- "size": 11572984,
- "notes": "Settings are kept through a power cut, and can be copied to another screen. Lights and plugs can follow routines. The app opens after a restart."
+ "code": 27,
+ "name": "0.27",
+ "file": "v0.27/household-0.27.apk",
+ "sha256": "eacc91fbd98816e3924fab239e503d8f4798f568a862a761484440c6905e3e62",
+ "size": 11585272,
+ "notes": "Smart Life devices keep one connection open, so they respond more reliably. House says when the tablet is on another Wi-Fi. The screensaver uses less power, and copying settings between screens is safer."
 }
