@@ -1,8 +1,8 @@
 {
- "code": 31,
- "name": "0.31",
- "file": "v0.31/household-0.31.apk",
- "sha256": "16b8e8738f0d18379c68eaf6fcda33ae9d6f75de4c3bdf462f1475a0d94316f9",
+ "code": 32,
+ "name": "0.32",
+ "file": "v0.32/household-0.32.apk",
+ "sha256": "2695946370c9eff78dabeee4ebebdde7a82c756033a181c0b6c7d0426bf55f4a",
  "size": 11725177,
- "notes": "A new screensaver layout, with the details to one side and more of the picture in view."
+ "notes": "Rain and snow are lighter work for the tablet, on the home screen and the screensaver."
 }
