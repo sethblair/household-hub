@@ -73,6 +73,29 @@ class HubTest {
         s.removeDevice(a); l.save(b, values, JsonObject(emptyMap())); assertFalse(l.has(a)); assertFalse("looks" in s.all())
     }
 
+    @Test fun `a home layout keeps only sizes and places that fit`() {
+        fun home(s: String) = Clean.doc("home", Json.parseToJsonElement(s)).toString()
+        val good = """[{"k":"calendar","w":4,"h":6,"l":{"x":2,"y":0,"w":4,"h":6},"p":{"x":0,"y":0,"w":6,"h":6},"m":{"x":0,"y":3,"w":2,"h":6}},{"k":"timer","w":1,"h":1}]"""
+        assertEquals(good, home(good))
+        val plain = """{"k":"notes","w":2,"h":2}"""
+        for (w in listOf("0", "7", "1e9", "2.5", "\"2\"", "\"<img src=x>\"", "null", "[]")) {
+            assertEquals("[]", home("""[{"k":"notes","w":$w,"h":2}]"""), w)
+            assertEquals("[$plain]", home("""[{"k":"notes","w":2,"h":2,"l":{"x":0,"y":0,"w":$w,"h":2}}]"""), w)
+        }
+        for (h in listOf("0", "25", "1e9", "\"2\"")) { assertEquals("[]", home("""[{"k":"notes","w":2,"h":$h}]"""), h); assertEquals("[$plain]", home("""[{"k":"notes","w":2,"h":2,"p":{"x":0,"y":0,"w":2,"h":$h}}]"""), h) }
+        for (at in listOf("\"x\":-1,\"y\":0", "\"x\":5,\"y\":0", "\"x\":0,\"y\":-1", "\"x\":0,\"y\":201", "\"x\":\"0\",\"y\":0", "\"y\":0")) assertEquals("[$plain]", home("""[{"k":"notes","w":2,"h":2,"l":{$at,"w":2,"h":2}}]"""), at)
+        assertEquals("[$plain]", home("""[{"k":"notes","w":2,"h":2,"m":{"x":1,"y":0,"w":2,"h":2}}]"""))
+        assertEquals("[$plain]", home("""[$plain,$plain,{"k":"<b>","w":1,"h":1},{"k":"constructor","w":1,"h":1},{"k":4,"w":1,"h":1},{"w":1,"h":1},7]""")); assertEquals("null", home("\"x\"")); assertEquals("null", home("{}"))
+        assertEquals("""["home","notes"]""", Clean.doc("rail", Json.parseToJsonElement("""["home",4,"a b","notes","home",{}]""")).toString()); assertEquals(JsonNull, Clean.doc("rail", JsonPrimitive("x")))
+        assertEquals("""{"kind":"photos","every":30}""", Clean.doc("saver", Json.parseToJsonElement("""{"kind":"photos","every":30,"after":0,"x":{}}""")).toString()); assertEquals("{}", Clean.doc("saver", Json.parseToJsonElement("""{"every":0}""")).toString())
+    }
+
+    @Test fun `bad settings saved by an older version are not handed out`() {
+        val s = Store(dir); s.saveLocal("looks", Json.parseToJsonElement("""{"a":{"rev":3,"values":{"theme":"dark","rail":"x","home":[{"k":"calendar","w":1000000000,"h":2},{"k":"notes","w":2,"h":2}]},"pages":{}}}""") as JsonObject)
+        val b = Pairing(s).trust("Phone").first.id; val want = """{"theme":"dark","home":[{"k":"notes","w":2,"h":2}]}"""
+        val l = Looks(s); assertEquals(want, l.of("a")["values"].toString()); assertEquals("3", l.of("a")["rev"].toString()); l.copy("a", b); assertEquals(want, Looks(Store(dir)).of(b)["values"].toString())
+    }
+
     @Test fun `backups open only with the right password`() {
         val docs = mapOf("notes" to JsonPrimitive("private words"))
         val f = Backup.seal(docs, "long enough password")

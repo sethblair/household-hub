@@ -30,4 +30,6 @@ await N.evaluate(()=>{sPut('theme','light')});await N.waitForTimeout(900);await 
 assert.notEqual(await B.evaluate(()=>S.theme),'light');
 await B.goto(U+'devices');await B.click('text=Copy its settings');await B.screenshot({path:'/tmp/look-copy.png'});await B.click('text=Replace mine?');await B.waitForURL(U);await B.waitForTimeout(700);
 assert.equal(await own(B),await own(N));await B.goto(U);assert.equal(await own(B),await own(N));console.log('ok copied to another screen');
+// A shared document cannot stand in for a screen's own settings.
+await B.evaluate(()=>fetch('/api/docs/theme',{method:'PUT',headers:{'X-Hub':'1'},body:'{"rev":0,"value":"dark"}'}));await N.goto(U);assert.equal(await N.evaluate(()=>S.theme),'light');console.log('ok own settings stay own');
 assert.deepEqual(errs,[]);console.log('ALL OK');await b.close();h.kill();process.exit(0)})().catch(e=>{console.log('FAILED',e.message);h.kill();process.exit(1)});

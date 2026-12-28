@@ -9,18 +9,19 @@ import kotlinx.serialization.json.*
 class Looks(private val store: Store) {
     private fun all() = store.local(FILE) ?: JsonObject(emptyMap())
 
-    fun of(device: String): JsonObject = all()[device] as? JsonObject ?: buildJsonObject { put("rev", 0) }
+    /** Cleaned on the way out as well, because an older version may have saved something bad. */
+    fun of(device: String): JsonObject = (all()[device] as? JsonObject)?.let { o -> JsonObject(o + ("values" to clean(o["values"]!!.jsonObject))) } ?: buildJsonObject { put("rev", 0) }
+    private fun clean(values: JsonObject) = JsonObject(values.filterKeys { it in OWN }.mapValues { (k, v) -> Clean.doc(k, v) }.filterValues { it != JsonNull })
     fun has(device: String) = device in all()
 
     /** Returns the new revision, by which a screen knows whether its own copy or this one is newer. */
     @Synchronized fun save(device: String, values: JsonObject, pages: JsonObject): Long {
         val rev = (of(device)["rev"]!!.jsonPrimitive.long) + 1
-        val clean = values.filterKeys { it in OWN }.mapValues { (k, v) -> Clean.doc(k, v) }
         // The weather pages read these from the browser as text, so they stay text.
         val texts = pages.filter { (k, v) -> k in PAGES && v is JsonPrimitive && v.isString && v.content.length <= 20_000 }
         val here = store.devices().mapTo(HashSet()) { it.id }
         store.saveLocal(FILE, JsonObject(all().filterKeys { it in here } + (device to buildJsonObject {
-            put("rev", rev); put("values", JsonObject(clean)); put("pages", JsonObject(texts))
+            put("rev", rev); put("values", clean(values)); put("pages", JsonObject(texts))
         })))
         return rev
     }

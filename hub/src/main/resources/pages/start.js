@@ -13,7 +13,7 @@ const L=HUB.look;L.rev=+localStorage.getItem('hub-look')||0;let o,mine=old;
 try{x.open('GET','/api/look',false);x.send();if(x.status===200)o=JSON.parse(x.responseText)}catch{}
 if(o&&o.rev>L.rev){mine=o.values;for(const k of L.pages)if(k in o.pages)localStorage.setItem(k,o.pages[k]);else localStorage.removeItem(k);L.rev=o.rev;L.take=1}
 for(const k of HUB.own)if(k in mine)s[k]=mine[k];
-for(const k in docs){s[k]=docs[k].value;HUB.base[k]=docs[k].value;HUB.rev[k]=docs[k].rev}
+for(const k in docs){if(HUB.own.has(k))continue;s[k]=docs[k].value;HUB.base[k]=docs[k].value;HUB.rev[k]=docs[k].rev}
 // Shared changes that never reached the hub, because it went away first. The first sync merges and sends them.
 let u={};try{u=JSON.parse(localStorage.getItem('hub-unsent'))||{}}catch{}
 for(const k in u)if(k in old&&!HUB.own.has(k)){s[k]=old[k];HUB.base[k]=u[k].base;HUB.rev[k]=u[k].rev}
