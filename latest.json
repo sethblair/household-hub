@@ -1,8 +1,8 @@
 {
- "code": 34,
- "name": "0.34",
- "file": "v0.34/household-0.34.apk",
- "sha256": "83bc53a2ec425f406711f1b736a4f3c8d762b4dfb6089cb8afacaa18e5518310",
+ "code": 35,
+ "name": "0.35",
+ "file": "v0.35/household-0.35.apk",
+ "sha256": "c4f8482f849c2e9c7017f07b989b21208e370f9648504068d2d0f4957955f766",
  "size": 11745657,
- "notes": "Smoother rain and snow, a likely fix for the pale squares in the sky, clearer answers when you send from a phone, and more room for the day names in Around town."
+ "notes": "Steadier rain and snow, and a sky in Weather that changes as you move through the hours."
 }
