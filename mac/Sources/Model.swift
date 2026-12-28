@@ -9,12 +9,12 @@ enum Part: String, CaseIterable, Identifiable {
     var detail: String {
         switch self {
         case .reminders: return "Changes go both ways."
-        case .notes: return "Shown on the tablet, not changed there. The Notes app opens in the background to read them."
+        case .notes: return "New notes and changes to plain notes go both ways. Notes with lists, pictures or tables are only shown on the tablet. The Notes app opens in the background."
         case .photos: return "The newest 500 pictures, made smaller, without their location."
         }
     }
-    /// Reminders often, because people wait for them. Notes and photos are slower to read.
-    var every: TimeInterval { self == .reminders ? 20 : 600 }
+    /// Reminders and notes often, because people wait for them. Notes only asks the tablet, and reads the folder when needed.
+    var every: TimeInterval { self == .photos ? 600 : 20 }
 }
 
 @MainActor
@@ -89,7 +89,7 @@ final class Model: ObservableObject {
             do {
                 switch p {
                 case .reminders: _ = try await hub.reminders(list: "", [])
-                case .notes: try await hub.notes([])
+                case .notes: _ = try await hub.notes(folder: "", [])
                 case .photos: _ = try await hub.photos([])
                 }
             } catch { status[p] = error.localizedDescription }
@@ -117,7 +117,7 @@ final class Model: ObservableObject {
                     if chosen[p] == id { status[p] = "Up to date at \(Date.now.formatted(date: .omitted, time: .shortened))" }
                 } catch {
                     if chosen[p] == id { status[p] = error.localizedDescription }
-                    due[p] = min(due[p] ?? .now, .now.addingTimeInterval(60))
+                    due[p] = .now.addingTimeInterval(p == .reminders ? 20 : 60)
                 }
                 busy.remove(p)
             }

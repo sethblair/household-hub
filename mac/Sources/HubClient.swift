@@ -40,11 +40,25 @@ struct ReminderChange: Decodable {
     var set: Fields
 }
 
-struct NoteRow: Codable, Equatable {
+struct NoteRow: Encodable {
     var id: String
     var t: String
     var b: String
-    var at: Double
+    var at: Int64
+    /// Writing the note back loses nothing.
+    var plain: Bool
+    /// The hub's own id, when this Mac made the note for one of the hub's.
+    var app: String?
+}
+
+struct NoteChange: Decodable {
+    var op: String
+    var app: String
+    var ext: String?
+    var t: String
+    var b: String
+    /// The time Apple's copy must still have.
+    var at: Int64
 }
 
 struct PhotoRow: Encodable {
@@ -113,7 +127,19 @@ final class HubClient: NSObject, URLSessionTaskDelegate {
         return try JSONDecoder().decode(Answer.self, from: await post("api/mac/reminders", Body(list: list, items: items))).changes
     }
 
-    func notes(_ items: [NoteRow]) async throws { _ = try await post("api/mac/notes", ["items": items]) }
+    /// Whether a screen has something for the Notes folder.
+    func notesWaiting() async throws -> Bool {
+        struct Answer: Decodable { var notes: Bool? }
+        return try JSONDecoder().decode(Answer.self, from: await send("GET", "api/mac/status", nil, "application/json")).notes ?? false
+    }
+
+    /// Sends the whole folder and returns what to write in Apple's. An empty folder name disconnects it.
+    func notes(folder: String, _ items: [NoteRow]) async throws -> [NoteChange] {
+        struct Body: Encodable { var folder: String; var items: [NoteRow] }
+        /// A tablet older than 0.29 shows notes and asks for nothing.
+        struct Answer: Decodable { var changes: [NoteChange]? }
+        return try JSONDecoder().decode(Answer.self, from: await post("api/mac/notes", Body(folder: folder, items: items))).changes ?? []
+    }
 
     /// Returns the ids of the pictures the hub does not have yet.
     func photos(_ items: [PhotoRow]) async throws -> [String] {
@@ -130,7 +156,7 @@ final class HubClient: NSObject, URLSessionTaskDelegate {
         try await send("POST", path, JSONEncoder().encode(body), "application/json")
     }
 
-    private func send(_ method: String, _ path: String, _ body: Data, _ type: String) async throws -> Data {
+    private func send(_ method: String, _ path: String, _ body: Data?, _ type: String) async throws -> Data {
         guard base.host == "127.0.0.1" || Self.tailscaleIsOn() else { throw Problem("Tailscale is off on this Mac.") }
         var r = URLRequest(url: URL(string: base.absoluteString + "/" + path)!)
         r.httpMethod = method

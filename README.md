@@ -32,14 +32,14 @@ The tablet reads `latest.json` from that branch every hour. It accepts only a ne
 
 ## Calendar
 
-The hub talks to iCloud's calendar service itself, because some tablets have no calendar store. Someone signs in on the hub's own device with an app-specific password, which is locked with a key Android keeps, sent only to Apple's calendar servers and left out of backups. Only the one chosen calendar is read or changed. It changes plain events only. Repeating, all-day, multi-day and guest events are shown but not changed. Titles, places, times and notes are kept in step. Tags and colors stay in the hub (`eventTags`, by event UID). A delete waits 20 seconds for Undo, and if more than five events vanish from a screen at once they are put back.
+The hub talks to iCloud's calendar service itself, because some tablets have no calendar store. Someone signs in on the hub's own device with an app-specific password, which is locked with a key Android keeps, sent only to Apple's calendar servers and left out of backups. Only the one chosen calendar is read or changed. Plain, repeating and all-day events can be changed. Events that a screen cannot change safely, such as those with guests, are only shown. Titles, places, times and notes are kept in step. Tags and colors stay in the hub (`eventTags`, by event UID). A delete waits 20 seconds for Undo, and if more than five events vanish from a screen at once they are put back.
 
 ## Reminders, notes and photos
 
 Apple offers no web service for these, so a Mac signed in to the household's Apple account sends them when it is awake. The lists to share are chosen on the Mac, and nothing outside them leaves it. A paired Mac can use only `/api/mac/`, so it cannot read the household's data.
 
 - Reminders go both ways (`Reminders.kt`). A change on a screen is offered until Apple's list shows it. Deletes wait 20 seconds for Undo, and more than five vanishing at once are put back. Ticked-off ones leave the screens after a week.
-- Notes are shown only. The hub cuts them down to plain formatting, without pictures or attributes. Locked notes are left out.
+- Notes go both ways where Apple's scripting can do it safely (`NotesSync` in `Notes.kt`). A note written on a screen is made in the folder. A change is written back only to a plain note, and only if nobody changed it in Apple's app meanwhile. If both sides changed, both versions are kept. Notes with lists, checklists, pictures or tables are only shown. Nothing is ever deleted in Apple's app. The hub cuts notes down to plain formatting, and locked notes are left out.
 - Photos are the newest 500, made smaller, without location. Files stay on the hub and are not in backups.
 
 ## What survives a restart
@@ -57,7 +57,7 @@ A routine sets several lights and plugs at once: at a time, around sunrise or su
 ## Test
 
     gradle :hub:test
-    node --test test/merge.test.cjs
+    node --test test/merge.test.cjs test/notes-script.test.cjs
     node test/browsers.cjs      # needs Playwright
     node test/reboot.cjs        # stops the hub without warning, and a screen that loses its storage
     node test/mac.cjs           # needs Playwright

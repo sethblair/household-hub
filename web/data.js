@@ -53,10 +53,10 @@ e(1,'10:00',120,'Farmers’ market','all','Town square','Cash for the egg stall.
 lists:['Household','Shopping','School','Work'],
 todos:[r('Pay the water bill','Household',-1),r('Take out the trash','Household',0,'sam'),r('Book the chimney sweep','Household',0),r('Sign the trip form','School',0),r('Return library books','School',2,'mia'),r('Change the hallway bulb','Household',4,'sam'),r('Oat milk','Shopping',null),r('Lemons','Shopping',null),r('Birthday candles','Shopping',10),r('Dish soap','Shopping',null,'sam',1),r('Send the invoice','Work',1),r('Book train to the city','Work',5)],
 notes:[
-{id:uid(),t:'Kitchen measurements',b:'<p>The counter runs 11 ft 3 in from the window to the fridge. The alcove is 24½ in deep, so a 24 in oven fits with half an inch to spare.</p><h2>Ask the builder</h2><ul><li>Can the socket move left by 8 inches?</li><li>Lead time on the oak shelf</li><li>Who collects the old stove?</li></ul>',at:Date.now()-36e5},
-{id:uid(),t:'Mia’s birthday party',b:'<p>Ten children, two hours, one dog who must be kept out of the kitchen.</p><ul><li>Lemon cake, not chocolate</li><li>Treasure hunt in the garden</li><li>Ask Theo to bring the speaker</li></ul>',at:Date.now()-864e5},
-{id:uid(),t:'Books to borrow',b:'<ul><li>Something about bridges</li><li>The next one in the lighthouse series</li><li>A bird guide with good drawings</li></ul>',at:Date.now()-3*864e5},
-{id:uid(),t:'Sourdough timings',b:'<p>Feed at 8 in the morning. Mix at 2. Fold every half hour until 5. Overnight in the fridge, then 45 minutes at 450 °F with the lid on for the first 30.</p>',at:Date.now()-6*864e5}],
+{id:uid(),t:'Kitchen measurements',b:'<p>The counter runs 11 ft 3 in from the window to the fridge. The alcove is 24½ in deep, so a 24 in oven fits with half an inch to spare.</p><h2>Ask the builder</h2><ul><li>Can the socket move left by 8 inches?</li><li>Lead time on the oak shelf</li><li>Who collects the old stove?</li></ul>',at:Date.now()-36e5,sample:1},
+{id:uid(),t:'Mia’s birthday party',b:'<p>Ten children, two hours, one dog who must be kept out of the kitchen.</p><ul><li>Lemon cake, not chocolate</li><li>Treasure hunt in the garden</li><li>Ask Theo to bring the speaker</li></ul>',at:Date.now()-864e5,sample:1},
+{id:uid(),t:'Books to borrow',b:'<ul><li>Something about bridges</li><li>The next one in the lighthouse series</li><li>A bird guide with good drawings</li></ul>',at:Date.now()-3*864e5,sample:1},
+{id:uid(),t:'Sourdough timings',b:'<p>Feed at 8 in the morning. Mix at 2. Fold every half hour until 5. Overnight in the fridge, then 45 minutes at 450 °F with the lid on for the first 30.</p>',at:Date.now()-6*864e5,sample:1}],
 meals:['Leek and potato soup','Roast chicken','Pasta with greens','Fish tacos','','Pizza night','Leftovers'],
 fav:['lake','cake'],board:null}};
 

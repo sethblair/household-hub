@@ -42,6 +42,7 @@ class Hub(private val store: Store, private val web: (String) -> ByteArray?, val
 
     /** Reminders, notes and photos all come from the Mac companion app, chosen there. */
     val reminders = RemindersSync(store, changed = { changes.tryEmit("docs") })
+    val notes = NotesSync(store, changed = { changes.tryEmit("docs") })
     private val looks = Looks(store)
     private val photos = photosDir?.let { Photos(it) }
     private val routines = house?.let { Routines(store, it) }
@@ -142,7 +143,7 @@ class Hub(private val store: Store, private val web: (String) -> ByteArray?, val
                 // What the Mac brought goes with it. Apple keeps its own copy.
                 if (mac && store.devices().none { it.kind == "mac" }) withContext(Dispatchers.IO) {
                     reminders.forget()
-                    swap("notes") { Notes.merge(it, emptyList()) }
+                    notes.forget()
                     photos?.let { p -> p.prune(emptyList()); swap("photos") { JsonArray(emptyList()) } }
                 }
                 changes.tryEmit("devices")
@@ -250,7 +251,7 @@ class Hub(private val store: Store, private val web: (String) -> ByteArray?, val
             }
 
             // The Mac app chooses one list, one folder and one album, and sends only what is in them. Null disconnects one.
-            get("/api/mac/status") { call.send(buildJsonObject { put("reminders", reminders.status()); put("photos", photos != null) }) }
+            get("/api/mac/status") { call.send(buildJsonObject { put("reminders", reminders.status()); put("photos", photos != null); put("notes", withContext(Dispatchers.IO) { notes.waiting() }) }) }
             post("/api/mac/reminders") {
                 val b = call.json(MAX_BODY)
                 val name = b.text("list").trim().take(80)
@@ -261,10 +262,12 @@ class Hub(private val store: Store, private val web: (String) -> ByteArray?, val
                 call.send(buildJsonObject { putJsonArray("changes") { out.forEach { c -> addJsonObject { put("op", c.op); put("app", c.appId); put("ext", c.ext); put("set", c.set) } } } })
             }
             post("/api/mac/notes") {
-                val items = call.json(MAX_BODY).items(5000)?.map { MacNote(it.text("id"), it.text("t"), it.text("b"), it.text("at").toLongOrNull() ?: 0) }
+                val b = call.json(MAX_BODY)
+                val items = b.items(5000)?.map { MacNote(it.text("id"), it.text("t"), it.text("b"), it.text("at").toDoubleOrNull()?.toLong() ?: 0, it.text("plain") == "true", it.text("app").ifEmpty { null }) }
                     ?: return@post call.fail(HttpStatusCode.BadRequest, "need items")
-                withContext(Dispatchers.IO) { swap("notes") { Notes.merge(it, items) } }
-                call.send(buildJsonObject { put("ok", true) })
+                val folder = b.text("folder").take(200)
+                val out = withContext(Dispatchers.IO) { if (folder.isEmpty()) { notes.forget(); emptyList() } else { notes.choose(folder); notes.push(items) } }
+                call.send(buildJsonObject { putJsonArray("changes") { out.forEach { c -> addJsonObject { put("op", c.op); put("app", c.appId); put("ext", c.ext); put("t", c.title); put("b", c.html); put("at", c.at) } } } })
             }
             // Which pictures the hub still needs. Called again after sending them, so screens only learn of pictures that are here.
             post("/api/mac/photos") {
@@ -309,6 +312,7 @@ class Hub(private val store: Store, private val web: (String) -> ByteArray?, val
                 if (!docs.keys.all(Store::validKey)) return@post call.fail(HttpStatusCode.BadRequest, "Not a hub backup.")
                 if (calendar != null) calendar.startOver { store.restore(docs) }.also { calendar.poke() } else store.restore(docs)
                 reminders.startOver()
+                notes.startOver()
                 changes.tryEmit("docs")
                 call.send(buildJsonObject { put("documents", docs.size) })
             }

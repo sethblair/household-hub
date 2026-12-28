@@ -137,7 +137,7 @@ class MacTest {
             assertEquals(HttpStatusCode.OK, ask(HttpMethod.Post, "/api/mac/reminders", mac, """{"list":"Home","items":[{"ext":"x1","t":"Milk","due":null,"done":false}]}""").status)
             assertEquals("Milk", todos().single().s("t"))
             assertEquals(HttpStatusCode.BadRequest, ask(HttpMethod.Post, "/api/mac/reminders", mac, """{"list":"Home"}""").status)
-            ask(HttpMethod.Post, "/api/mac/notes", mac, """{"items":[{"id":"n/1","t":"Wifi","b":"<div>hi</div>","at":5}]}""")
+            ask(HttpMethod.Post, "/api/mac/notes", mac, """{"folder":"f","items":[{"id":"n/1","t":"Wifi","b":"<div>hi</div>","at":5}]}""")
             val album = """{"items":[{"id":"A/L0/001","w":4,"h":3,"at":9}]}"""
             assertTrue("A/L0/001" in ask(HttpMethod.Post, "/api/mac/photos", mac, album).bodyAsText())
             assertEquals(HttpStatusCode.BadRequest, ask(HttpMethod.Put, "/api/mac/photo?id=A%2FL0%2F001", mac, "<html>".toByteArray()).status)
