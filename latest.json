@@ -1,8 +1,8 @@
 {
- "code": 32,
- "name": "0.32",
- "file": "v0.32/household-0.32.apk",
- "sha256": "2695946370c9eff78dabeee4ebebdde7a82c756033a181c0b6c7d0426bf55f4a",
- "size": 11725177,
- "notes": "Rain and snow are lighter work for the tablet, on the home screen and the screensaver."
+ "code": 33,
+ "name": "0.33",
+ "file": "v0.33/household-0.33.apk",
+ "sha256": "3a3d085f34f9e523d49c478b38ae089d26da2c805e5927396c2b8c09c86f88fc",
+ "size": 11737465,
+ "notes": "Share a calendar page from an iPhone to Around town, with the same share button as recipes."
 }
