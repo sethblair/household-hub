@@ -56,6 +56,7 @@ struct MainView: View {
 struct PartView: View {
     @ObservedObject var model: Model
     let part: Part
+    @State private var asking = false
 
     var body: some View {
         Section {
@@ -67,6 +68,15 @@ struct PartView: View {
                 }
             } else {
                 LabeledContent(part.title) { Button(model.chosen[part] == nil ? "Choose…" : "Change…") { Task { await model.look(part) } } }
+            }
+            if part == .notes, model.chosen[part] != nil {
+                Toggle("Add notes from the tablet", isOn: Binding(get: { model.writesNotes }, set: { if $0 { asking = true } else { model.writeNotes(false) } }))
+                    .alert("Add notes from the tablet to this folder?", isPresented: $asking) {
+                        Button("Add them") { model.writeNotes(true) }
+                        Button("Cancel", role: .cancel) {}
+                    } message: {
+                        Text("Notes written on the tablet will be added to this folder, and changes to plain notes go both ways. Anyone you share it with will see them.")
+                    }
             }
             if let s = model.status[part] { Text(s).foregroundStyle(.secondary) }
         } footer: { Text(part.detail) }

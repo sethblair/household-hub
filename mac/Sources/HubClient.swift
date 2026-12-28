@@ -134,11 +134,12 @@ final class HubClient: NSObject, URLSessionTaskDelegate {
     }
 
     /// Sends the whole folder and returns what to write in Apple's. An empty folder name disconnects it.
-    func notes(folder: String, _ items: [NoteRow]) async throws -> [NoteChange] {
-        struct Body: Encodable { var folder: String; var items: [NoteRow] }
+    /// `write` says that a person agreed to put notes from the tablet in the folder.
+    func notes(folder: String, write: Bool, _ items: [NoteRow]) async throws -> [NoteChange] {
+        struct Body: Encodable { var folder: String; var write: Bool; var items: [NoteRow] }
         /// A tablet older than 0.29 shows notes and asks for nothing.
         struct Answer: Decodable { var changes: [NoteChange]? }
-        return try JSONDecoder().decode(Answer.self, from: await post("api/mac/notes", Body(folder: folder, items: items))).changes ?? []
+        return try JSONDecoder().decode(Answer.self, from: await post("api/mac/notes", Body(folder: folder, write: write, items: items))).changes ?? []
     }
 
     /// Returns the ids of the pictures the hub does not have yet.

@@ -21,7 +21,8 @@ const read = n => osa([n], 'notes')[0];
 
 test('only notes that lose nothing are plain', () => {
   const b = '<div><h1>Wifi</h1></div>\n<div>5 &lt; 6 <b>ok</b></div>\n<div><br></div>\n';
-  assert.deepEqual({ ...read(new Note({ body: b, id: 'a' })), at: 0 }, { id: 'a', t: 'Wifi', b: '\n<div>5 &lt; 6 <b>ok</b></div>\n<div><br></div>\n', at: 0, plain: true });
+  assert.deepEqual({ ...read(new Note({ body: b, id: 'a' })), at: 0 }, { id: 'a', t: 'Wifi', b: '\n<div>5 &lt; 6 <b>ok</b></div>\n<div><br></div>\n', at: 0, cut: false, plain: true });
+  assert.deepEqual((({ cut, plain }) => ({ cut, plain }))(read(new Note({ body: '<div>T</div><div>' + 'a'.repeat(100001) + '</div>' }))), { cut: true, plain: false });
   assert.equal(read(new Note({ body: '<div><b><span style="font-size: 24px">Wifi</span></b><br></div><div>a</div>' })).plain, true);
   for (const x of ['<ul><li>a</li></ul>', '<object><table></table></object>', '<div><img src="data:x"></div>', '<div><font color="#f00">a</font></div>', '<div><a href="x">a</a></div>', '<tt>a</tt>', '<div style="x">a</div>'])
     assert.equal(read(new Note({ body: '<div>T</div>' + x })).plain, false, x);

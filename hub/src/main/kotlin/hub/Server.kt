@@ -265,8 +265,9 @@ class Hub(private val store: Store, private val web: (String) -> ByteArray?, val
                 val b = call.json(MAX_BODY)
                 val items = b.items(5000)?.map { MacNote(it.text("id"), it.text("t"), it.text("b"), it.text("at").toDoubleOrNull()?.toLong() ?: 0, it.text("plain") == "true", it.text("app").ifEmpty { null }) }
                     ?: return@post call.fail(HttpStatusCode.BadRequest, "need items")
-                val folder = b.text("folder").take(200)
-                val out = withContext(Dispatchers.IO) { if (folder.isEmpty()) { notes.forget(); emptyList() } else { notes.choose(folder); notes.push(items) } }
+                // The first Mac app names no folder and only sends notes. An empty name disconnects.
+                val folder = if ("folder" in b) b.text("folder").take(200) else if (items.isEmpty()) "" else "first"
+                val out = withContext(Dispatchers.IO) { if (folder.isEmpty()) { notes.forget(); emptyList() } else { notes.choose(folder); notes.push(items, b.text("write") == "true") } }
                 call.send(buildJsonObject { putJsonArray("changes") { out.forEach { c -> addJsonObject { put("op", c.op); put("app", c.appId); put("ext", c.ext); put("t", c.title); put("b", c.html); put("at", c.at) } } } })
             }
             // Which pictures the hub still needs. Called again after sending them, so screens only learn of pictures that are here.

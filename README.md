@@ -39,7 +39,7 @@ The hub talks to iCloud's calendar service itself, because some tablets have no 
 Apple offers no web service for these, so a Mac signed in to the household's Apple account sends them when it is awake. The lists to share are chosen on the Mac, and nothing outside them leaves it. A paired Mac can use only `/api/mac/`, so it cannot read the household's data.
 
 - Reminders go both ways (`Reminders.kt`). A change on a screen is offered until Apple's list shows it. Deletes wait 20 seconds for Undo, and more than five vanishing at once are put back. Ticked-off ones leave the screens after a week.
-- Notes go both ways where Apple's scripting can do it safely (`NotesSync` in `Notes.kt`). A note written on a screen is made in the folder. A change is written back only to a plain note, and only if nobody changed it in Apple's app meanwhile. If both sides changed, both versions are kept. Notes with lists, checklists, pictures or tables are only shown. Nothing is ever deleted in Apple's app. The hub cuts notes down to plain formatting, and locked notes are left out.
+- Notes go both ways where Apple's scripting can do it safely (`NotesSync` in `Notes.kt`), once someone allows it on the Mac. Until then they are only shown. A note written on a screen is made in the folder. A change is written back only to a plain note, and only if nobody changed it in Apple's app meanwhile. If both sides changed, both versions are kept. Notes with lists, checklists, pictures or tables are only shown. Nothing is ever deleted in Apple's app. The hub cuts notes down to plain formatting, and locked notes are left out.
 - Photos are the newest 500, made smaller, without location. Files stay on the hub and are not in backups.
 
 ## What survives a restart

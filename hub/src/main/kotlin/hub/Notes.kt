@@ -68,12 +68,13 @@ object Notes {
 /**
  * Keeps one chosen Apple Notes folder and the app's notes in step, as far as Apple's scripting can do it safely.
  *
- * A note written on a screen is made in the folder. A change on a screen is written back only to a plain note. Others
+ * Until someone allows it on the Mac, notes only come from Apple. After that, a note written on a screen is made in the
+ * folder, and a change on a screen is written back, but only to a plain note. Others
  * hold things that scripting would lose, such as checklists, tables and pictures, so screens only show them (`ro`).
  * Nothing is ever deleted in Apple's app: a note removed on a screen comes back.
  *
  * The Mac sends the whole folder each time. `seen` is what Apple had, and `base` is what the screens had when the two
- * last agreed. `sent` holds what was offered since, by its words, to know our own change when it comes back. If both
+ * last agreed. An empty folder counts only when it stays empty for a while, because Notes may still be loading. `sent` holds what was offered since, by its words, to know our own change when it comes back. If both
  * sides changed, Apple's version stays in place and the screen's becomes a note of its own.
  */
 class NotesSync(private val store: Store, private val now: () -> Long = System::currentTimeMillis, private val changed: () -> Unit = {}) {
@@ -106,16 +107,23 @@ class NotesSync(private val store: Store, private val now: () -> Long = System::
         val st = state()
         if (st.text("folder").isEmpty()) return false
         val links = links()
-        return st.flag("ask") || notes().second.any { n -> settled(n) && if (n.flag("mac")) edited(n, links[n.text("id")]) else ours(n) }
+        if (st.flag("ask") || st.long("empty")?.let { now() - it >= EMPTY_MS } == true) return true
+        return st.flag("write") && notes().second.any { n -> settled(n) && fits(n) && if (n.flag("mac")) edited(n, links[n.text("id")]) else ours(n) }
     }
 
-    @Synchronized fun push(items: List<MacNote>): List<NoteChange> {
-        repeat(5) { pass(items.distinctBy { it.id }.sortedByDescending { it.at }.take(MOST))?.let { return it } }
+    /** [write] is set once someone on the Mac has agreed that notes from the screens go into the folder. */
+    @Synchronized fun push(items: List<MacNote>, write: Boolean = false): List<NoteChange> {
+        val st = state()
+        if (items.isEmpty() && links().values.any { it.text("ext").isNotEmpty() }) {
+            val since = st.long("empty") ?: now()
+            if (now() - since < EMPTY_MS) { store.saveLocal(LOCAL, JsonObject(st + ("empty" to JsonPrimitive(since)))); return emptyList() }
+        }
+        repeat(5) { pass(items.distinctBy { it.id }.sortedByDescending { it.at }.take(MOST), write)?.let { return it } }
         return emptyList() // Screens keep saving. The Mac asks again soon.
     }
 
     /** Null when a screen saved something meanwhile. */
-    private fun pass(items: List<MacNote>): List<NoteChange>? {
+    private fun pass(items: List<MacNote>, write: Boolean): List<NoteChange>? {
         val st = state()
         if (st.text("folder").isEmpty()) return emptyList()
         val links = links()
@@ -143,7 +151,7 @@ class NotesSync(private val store: Store, private val now: () -> Long = System::
             val title = m.title.take(LONGEST_TITLE)
             val html = Notes.clean(m.html)
             val theirs = print(title, html)
-            val plain = m.plain && m.title.length <= LONGEST_TITLE && m.html.length <= Notes.LONGEST
+            val plain = write && m.plain && m.title.length <= LONGEST_TITLE && m.html.length <= Notes.LONGEST
             fun linked(seen: String, base: String, sent: JsonObject? = null) { next[id] = buildJsonObject { put("ext", m.id); put("seen", seen); put("base", base); if (sent != null) put("sent", sent) } }
             fun take() {
                 result[id] = marked(JsonObject(app.orEmpty() + mapOf("id" to JsonPrimitive(id), "t" to JsonPrimitive(title), "b" to JsonPrimitive(html), "at" to JsonPrimitive(m.at))), plain)
@@ -164,6 +172,7 @@ class NotesSync(private val store: Store, private val now: () -> Long = System::
                 !screenChanged || words == Notes.words(app.text("t"), app.text("b")) -> take()
                 // Wait until the person has stopped typing.
                 !settled(app) -> { result[id] = marked(app, plain); next[id] = JsonObject(link.orEmpty() + ("ext" to JsonPrimitive(m.id)) + if (back != null) mapOf("seen" to JsonPrimitive(theirs), "base" to JsonPrimitive(back)) else emptyMap()) }
+                !appleChanged && plain && !fits(app) -> { result[id] = marked(app, true); linked(theirs, base) }
                 appleChanged || !plain -> { copies += JsonObject(own(app) + mapOf("id" to JsonPrimitive("n" + randomToken(6)), "t" to JsonPrimitive(app.text("t").take(LONGEST_TITLE - COPY.length) + COPY))); take() }
                 else -> {
                     result[id] = marked(app, true)
@@ -183,7 +192,7 @@ class NotesSync(private val store: Store, private val now: () -> Long = System::
             }
             result[id] = n
             if (link != null) next[id] = link
-            if (!ours(n) || !settled(n) || out.size >= MOST_NEW) continue
+            if (!write || !ours(n) || !settled(n) || !fits(n) || out.size >= MOST_NEW) continue
             next[id] = buildJsonObject { put("ext", ""); put("sent", offered(link?.get("sent") as? JsonObject, n, print(n))) }
             out += NoteChange("create", id, null, n.text("t"), Notes.clean(n.text("b")), 0)
         }
@@ -194,7 +203,7 @@ class NotesSync(private val store: Store, private val now: () -> Long = System::
             if (store.put("notes", rev, value) !is PutResult.Saved) return null
             changed()
         }
-        val kept = buildJsonObject { put("folder", st.text("folder")); put("links", JsonObject(next)) }
+        val kept = buildJsonObject { put("folder", st.text("folder")); if (write) put("write", 1); put("links", JsonObject(next)) }
         if (kept != st) store.saveLocal(LOCAL, kept)
         return out
     }
@@ -210,6 +219,9 @@ class NotesSync(private val store: Store, private val now: () -> Long = System::
     /** A clock that is far ahead must not hold a note back for good. */
     private fun settled(n: JsonObject) = ((n["at"] as? JsonPrimitive)?.doubleOrNull?.toLong() ?: 0).let { now() - it >= PAUSE_MS || it - now() > AHEAD_MS }
 
+    /** A longer note stays on the screens. Apple would get, and send back, only a part of it. */
+    private fun fits(n: JsonObject) = n.text("b").length <= LONGEST_SENT
+
     private fun made(ext: String) = "m" + sha256(ext).take(16)
     private fun print(n: JsonObject) = print(n.text("t"), Notes.clean(n.text("b")))
     private fun print(t: String, b: String) = sha256("$t\n$b")
@@ -219,6 +231,7 @@ class NotesSync(private val store: Store, private val now: () -> Long = System::
     private fun links() = (state()["links"] as? JsonObject).orEmpty().mapValues { it.value.jsonObject }
     private fun notes(): Pair<Long, List<JsonObject>> = store.all()["notes"].let { d -> (d?.rev ?: 0L) to (d?.value as? JsonArray).orEmpty().filterIsInstance<JsonObject>() }
     private fun JsonObject.text(k: String) = (this[k] as? JsonPrimitive)?.contentOrNull ?: ""
+    private fun JsonObject.long(k: String) = (this[k] as? JsonPrimitive)?.longOrNull
     private fun JsonObject.flag(k: String) = (this[k] as? JsonPrimitive)?.let { it.booleanOrNull ?: (it.intOrNull == 1) } ?: false
 
     companion object {
@@ -226,8 +239,10 @@ class NotesSync(private val store: Store, private val now: () -> Long = System::
         private const val MOST = 300
         private const val MOST_NEW = 50
         private const val LONGEST_TITLE = 200
+        private const val LONGEST_SENT = Notes.LONGEST / 2
         private const val COPY = " (from the tablet)"
         const val PAUSE_MS = 15_000L
+        const val EMPTY_MS = 300_000L
         private const val AHEAD_MS = 300_000L
         /** The four notes an app starts with, before 0.29 marked them. They are not the household's. */
         private val SAMPLES = setOf("0917cc7e3d7c", "fec2ba72707d", "788987007b2d", "c0fdece6205e")

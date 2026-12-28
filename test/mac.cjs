@@ -18,13 +18,13 @@ const send = async (path, body, method = 'POST') => { const r = await fetch(U + 
   await p.evaluate(() => ACT.check(S.todos.find(r => r.t === 'Buy stamps').id));
   await until(async () => (await send('/api/mac/reminders', { list: 'Family', items: list })).changes[0]?.set.done === 1, 'tick reaches the Mac'); console.log('ok reminders');
 
-  await send('/api/mac/notes', { folder: 'f1', items: [{ id: 'n1', t: 'Wifi', b: '<div>Guest <b>network</b></div><<x>img src=x onerror="window.bad=1">', at: Date.now() + 1e6 }] });
+  await send('/api/mac/notes', { folder: 'f1', write: true, items: [{ id: 'n1', t: 'Wifi', b: '<div>Guest <b>network</b></div><<x>img src=x onerror="window.bad=1">', at: Date.now() + 1e6 }] });
   await until(() => p.evaluate(() => S.notes.some(n => n.t === 'Wifi')), 'note');
   await p.evaluate(() => ACT.note(S.notes.find(n => n.t === 'Wifi').id));
   await until(() => p.isVisible('text=From Apple Notes'), 'note page');
   assert.equal(await p.evaluate(() => window.bad), undefined); assert.equal(await p.evaluate(() => document.querySelector('#note-b').isContentEditable), false); assert.equal(await p.locator('#note-b img').count(), 0);
   // A plain note can be changed on the screen, and goes to the Mac once nobody has typed for a while. It has no delete button.
-  const plain = { id: 'n2', t: 'Plan', b: '<div>one</div>', at: 5, plain: true }, notes = items => send('/api/mac/notes', { folder: 'f1', items });
+  const plain = { id: 'n2', t: 'Plan', b: '<div>one</div>', at: 5, plain: true }, notes = items => send('/api/mac/notes', { folder: 'f1', write: true, items });
   await notes([plain]); await until(() => p.evaluate(() => S.notes.some(n => n.t === 'Plan') && !S.notes.some(n => n.t === 'Wifi')), 'plain note');
   await p.evaluate(() => ACT.note(S.notes.find(n => n.t === 'Plan').id)); await until(() => p.isVisible('text=Also in Apple Notes'), 'plain note page'); assert.equal(await p.locator('[data-act=delnote]').count(), 0);
   await p.click('#note-b'); await p.keyboard.press('Control+End'); await p.keyboard.type(' two');

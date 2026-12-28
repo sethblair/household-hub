@@ -1,7 +1,7 @@
 import Foundation
 
 /// Keeps one Notes folder and the tablet in step through the Notes app's own scripting.
-/// It adds notes, and changes only plain ones. It never deletes a note.
+/// It only reads until someone allows more. Then it adds notes, and changes plain ones. It never deletes a note.
 final class AppleNotes {
     private struct Row: Decodable {
         var id: String
@@ -9,6 +9,8 @@ final class AppleNotes {
         var b: String
         var at: Int64
         var plain: Bool
+        /// The text was too long to send whole.
+        var cut: Bool
     }
     private struct Wrote: Decodable { var id: String; var at: Int64 }
     private struct Job: Encodable { var ext: String?; var t: String; var b: String; var at: Int64; var trust: Bool }
@@ -37,11 +39,11 @@ final class AppleNotes {
     }
 
     /// Asks the hub often whether something is waiting. Reads Notes itself only then, and every ten minutes.
-    func sync(folder: String, with hub: HubClient) async throws {
+    func sync(folder: String, write: Bool, with hub: HubClient) async throws {
         let waiting = try await hub.notesWaiting()
         guard waiting || Date.now.timeIntervalSince(read) >= 600 else { return }
         read = .now
-        do { try await send(folder, hub, waiting) } catch { forget(); throw error }
+        do { try await send(folder, write, hub, waiting) } catch { forget(); throw error }
     }
 
     func forget() {
@@ -49,7 +51,7 @@ final class AppleNotes {
         read = .distantPast
     }
 
-    private func send(_ folder: String, _ hub: HubClient, _ waiting: Bool) async throws {
+    private func send(_ folder: String, _ write: Bool, _ hub: HubClient, _ waiting: Bool) async throws {
         // A quick look first, so the notes are read only when one has changed.
         let stamp = String(decoding: try await run("stamp", folder), as: UTF8.self)
         if stamp == last, !waiting { return }
@@ -58,14 +60,14 @@ final class AppleNotes {
         for _ in 1...2 {
             let rows = try JSONDecoder().decode([Row].self, from: await run("notes", folder))
             let known = made, times = wrote
-            let changes = try await hub.notes(folder: folder, rows.map {
-                NoteRow(id: $0.id, t: $0.t, b: $0.b, at: $0.at, plain: $0.plain || times[$0.id] == $0.at, app: known[$0.id])
+            let changes = try await hub.notes(folder: folder, write: write, rows.map {
+                NoteRow(id: $0.id, t: $0.t, b: $0.b, at: $0.at, plain: !$0.cut && ($0.plain || times[$0.id] == $0.at), app: known[$0.id])
             })
             // The hub has seen these now.
             let seen = Set(rows.map(\.id))
             made = made.filter { !seen.contains($0.key) }
             wrote = wrote.filter { seen.contains($0.key) }
-            if changes.isEmpty { last = stamp; return }
+            if changes.isEmpty || !write { last = stamp; return }
 
             var refused = 0
             for c in changes {
@@ -154,7 +156,7 @@ final class AppleNotes {
       return JSON.stringify(order.map(i => {
         const note = notes.byId(ids[i]), body = note.body();
         const b = parts(body.replace(/<img\b[^>]*>/gi, ''), names[i])[1];
-        return { id: ids[i], t: names[i], b: b.slice(0, 100000), at: dates[i].getTime(), plain: plain(note, body, names[i]) };
+        return { id: ids[i], t: names[i], b: b.slice(0, 100000), at: dates[i].getTime(), cut: b.length > 100000, plain: plain(note, body, names[i]) };
       }));
     }
     """#

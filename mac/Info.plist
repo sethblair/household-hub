@@ -9,7 +9,7 @@
 <key>CFBundleVersion</key><string>2</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>NSRemindersFullAccessUsageDescription</key><string>Keeps the one list you choose in step with your household tablet.</string>
-<key>NSAppleEventsUsageDescription</key><string>Reads the one Notes folder you choose, to show it on your household tablet.</string>
+<key>NSAppleEventsUsageDescription</key><string>Shows the one Notes folder you choose on your household tablet. If you allow it, notes from the tablet are added to that folder.</string>
 <key>NSPhotoLibraryUsageDescription</key><string>Shows the one album you choose on your household tablet.</string>
 <!-- The hub speaks plain http inside Tailscale's encrypted tunnel. HubClient refuses any address outside it. -->
 <key>NSAppTransportSecurity</key><dict><key>NSAllowsArbitraryLoads</key><true/></dict>

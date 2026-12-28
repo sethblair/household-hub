@@ -9,7 +9,7 @@ enum Part: String, CaseIterable, Identifiable {
     var detail: String {
         switch self {
         case .reminders: return "Changes go both ways."
-        case .notes: return "New notes and changes to plain notes go both ways. Notes with lists, pictures or tables are only shown on the tablet. The Notes app opens in the background."
+        case .notes: return "Shown on the tablet. If you allow it, notes written on the tablet are added to this folder, and anyone you share the folder with will see them. The Notes app opens in the background."
         case .photos: return "The newest 500 pictures, made smaller, without their location."
         }
     }
@@ -25,6 +25,8 @@ final class Model: ObservableObject {
     @Published var choices: [Part: [Choice]] = [:]
     @Published var chosen: [Part: String] = [:]
     @Published var status: [Part: String] = [:]
+    /// Whether someone agreed that notes from the tablet go into the chosen folder.
+    @Published private(set) var writesNotes = UserDefaults.standard.bool(forKey: "writesNotes")
 
     private var hub: HubClient?
     private let reminders = AppleReminders(), notes = AppleNotes(), photos = ApplePhotos()
@@ -61,7 +63,7 @@ final class Model: ObservableObject {
         for p in Part.allCases { set(p, nil) }
         hub = nil
         paired = false
-        notes.forget()
+        writeNotes(false)
         message = "To take its reminders, notes and photos off the tablet too, remove this Mac there."
     }
 
@@ -80,7 +82,8 @@ final class Model: ObservableObject {
     func choose(_ p: Part, _ id: String?) {
         guard id != chosen[p] else { return }
         set(p, id)
-        if p == .notes { notes.forget() }
+        // Another folder can be shared with other people, so it needs its own yes.
+        if p == .notes { writeNotes(false) }
         due[p] = .now
         if id != nil { status[p] = "Sending…"; return }
         status[p] = nil
@@ -89,11 +92,18 @@ final class Model: ObservableObject {
             do {
                 switch p {
                 case .reminders: _ = try await hub.reminders(list: "", [])
-                case .notes: _ = try await hub.notes(folder: "", [])
+                case .notes: _ = try await hub.notes(folder: "", write: false, [])
                 case .photos: _ = try await hub.photos([])
                 }
             } catch { status[p] = error.localizedDescription }
         }
+    }
+
+    func writeNotes(_ on: Bool) {
+        writesNotes = on
+        UserDefaults.standard.set(on, forKey: "writesNotes")
+        notes.forget()
+        due[.notes] = .now
     }
 
     private func set(_ p: Part, _ id: String?) {
@@ -111,7 +121,7 @@ final class Model: ObservableObject {
                 do {
                     switch p {
                     case .reminders: try await reminders.sync(list: id, with: hub)
-                    case .notes: try await notes.sync(folder: id, with: hub)
+                    case .notes: try await notes.sync(folder: id, write: writesNotes, with: hub)
                     case .photos: try await photos.sync(album: id, with: hub)
                     }
                     if chosen[p] == id { status[p] = "Up to date at \(Date.now.formatted(date: .omitted, time: .shortened))" }
