@@ -1,0 +1,18 @@
+# Checks that the Mac app still compiles. It gets no access to this project beyond what anyone can read, and publishes nothing.
+name: Mac app
+on:
+  push:
+    branches: [main]
+    paths: ["mac/**", ".github/workflows/mac.yml"]
+permissions: {}
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - run: |
+          git init -q . && git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA" && git checkout -q FETCH_HEAD
+          for cpu in arm64 x86_64; do
+            xcrun swiftc -O -swift-version 5 -parse-as-library -target "$cpu-apple-macos14.0" -o "household-$cpu" mac/Sources/*.swift
+          done
+          plutil -lint mac/Info.plist
