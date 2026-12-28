@@ -1,8 +1,8 @@
 {
- "code": 33,
- "name": "0.33",
- "file": "v0.33/household-0.33.apk",
- "sha256": "3a3d085f34f9e523d49c478b38ae089d26da2c805e5927396c2b8c09c86f88fc",
- "size": 11737465,
- "notes": "Share a calendar page from an iPhone to Around town, with the same share button as recipes."
+ "code": 34,
+ "name": "0.34",
+ "file": "v0.34/household-0.34.apk",
+ "sha256": "83bc53a2ec425f406711f1b736a4f3c8d762b4dfb6089cb8afacaa18e5518310",
+ "size": 11745657,
+ "notes": "Smoother rain and snow, a likely fix for the pale squares in the sky, clearer answers when you send from a phone, and more room for the day names in Around town."
 }
