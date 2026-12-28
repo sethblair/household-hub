@@ -1,8 +1,8 @@
 {
- "code": 29,
- "name": "0.29",
- "file": "v0.29/household-0.29.apk",
- "sha256": "49a7b0f4b9be1121606e94e967b05cd6a2caa04f1706ea8f382ed52ab63e5236",
- "size": 11667384,
- "notes": "The rail stays on every page, and Back goes one page back. Home, Settings and Apps are always on the rail, and there is an Apps block for the home screen. The full-screen sky has new controls. Simple text notes can go both ways with Apple Notes, using the new Mac app."
+ "code": 30,
+ "name": "0.30",
+ "file": "v0.30/household-0.30.apk",
+ "sha256": "0d8d04784a01d85e48ccb09ef1d3127d06ee772462b21883f1e99445d11e3263",
+ "size": 11725177,
+ "notes": "New app: Around town. Add the public calendars of your library, town or schools, and a list of school closings, and see what is coming up."
 }
