@@ -1,8 +1,8 @@
 {
- "code": 35,
- "name": "0.35",
- "file": "v0.35/household-0.35.apk",
- "sha256": "c4f8482f849c2e9c7017f07b989b21208e370f9648504068d2d0f4957955f766",
+ "code": 36,
+ "name": "0.36",
+ "file": "v0.36/household-0.36.apk",
+ "sha256": "1e0dfe8a2db055d2682de08bf9c23d13efeedcb1944939eafcdde69a3a5069a7",
  "size": 11745657,
- "notes": "Steadier rain and snow, and a sky in Weather that changes as you move through the hours."
+ "notes": "A Sleep tile in the Apps block on Home that starts the screensaver."
 }
