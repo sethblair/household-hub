@@ -30,6 +30,7 @@ import android.widget.TextView
  *
  * Some tablets only turn off their backlight and open a sleep screen of their own, so Android never knows that the display
  * is dark. With "usage access" this app can see that such a screen is in front. It looks at nothing else and keeps nothing.
+ * The first look after a start goes back up to 12 hours, because that screen may have been in front since the evening.
  */
 class WayBack(private val app: Context) : AutoCloseable {
     private val main = Handler(Looper.getMainLooper())
@@ -66,6 +67,8 @@ class WayBack(private val app: Context) : AutoCloseable {
         displays.registerDisplayListener(lights, main)
         for (op in listOf(AppOpsManager.OPSTR_SYSTEM_ALERT_WINDOW, AppOpsManager.OPSTR_GET_USAGE_STATS)) ops.startWatchingMode(op, app.packageName, allowance)
         current = this
+        // Nothing else may ever say that the app is not in front: after an update, or when Android had closed all of it, only the hub starts.
+        moved()
     }
 
     /** Not every tablet tells its apps when the display turns on. This looks at the display itself. */
@@ -75,13 +78,14 @@ class WayBack(private val app: Context) : AutoCloseable {
     private fun readTop() {
         if (inFront || !allowedToNotice(app)) { top = ""; return }
         val now = System.currentTimeMillis()
-        val events = runCatching { app.getSystemService(UsageStatsManager::class.java).queryEvents(maxOf(readTo, now - 60_000), now + 1000) }.getOrNull() ?: return
+        // The first look goes back further, because a sleep screen may have been in front for hours before the hub started.
+        val events = runCatching { app.getSystemService(UsageStatsManager::class.java).queryEvents(if (readTo == 0L) now - FIRST_LOOK_MS else maxOf(readTo, now - 60_000), now + 1000) }.getOrNull() ?: return
         readTo = now
         val e = UsageEvents.Event()
         @Suppress("DEPRECATION")
         while (events.getNextEvent(e)) if (e.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND) {
             top = if (e.packageName == app.packageName) "" else e.className.orEmpty().substringAfterLast('.')
-            if (sleepScreen()) slept = true // even when it has already gone again
+            if (sleepScreen() && e.timeStamp > now - 60_000) slept = true // even when it has already gone again
         }
     }
 
@@ -96,8 +100,8 @@ class WayBack(private val app: Context) : AutoCloseable {
         moved()
     }
 
-    /** The tablet has just started. Its own home app may take a while to settle, so this looks for longer. */
-    fun started() { Log.i(TAG, "tablet started"); woke(); for (ms in listOf(10_000L, 25_000L)) main.postDelayed(comeBack, ms) }
+    /** The tablet has just started, or this app was just updated, which closes it. The tablet's own home app may take a while to settle, so this looks for longer. */
+    fun started() { Log.i(TAG, "tablet or new version started"); readTop(); woke(); for (ms in listOf(10_000L, 25_000L)) main.postDelayed(comeBack, ms) }
 
     /** The app came to the front or left it. Leaving also happens when the display turns off, so this waits a moment. */
     private fun moved() { main.removeCallbacks(settle); main.removeCallbacks(watch); if (inFront) { readTo = System.currentTimeMillis(); top = ""; hide() } else { main.postDelayed(settle, 600); main.post(watch) } }
@@ -148,6 +152,7 @@ class WayBack(private val app: Context) : AutoCloseable {
     companion object {
         private const val TAG = "WayBack"
         private const val REST_MS = 10 * 60_000L
+        private const val FIRST_LOOK_MS = 12 * 3600_000L
         private var current: WayBack? = null
         /** Only the main thread touches this. */
         var inFront = false

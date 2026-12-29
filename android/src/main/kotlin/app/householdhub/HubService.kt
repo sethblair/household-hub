@@ -44,7 +44,7 @@ class HubService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.getBooleanExtra(BOOT, false) == true) wayBack?.started()
+        if (intent?.getBooleanExtra(FRESH, false) == true) wayBack?.started()
         return START_STICKY
     }
 
@@ -56,7 +56,7 @@ class HubService : Service() {
 
     companion object {
         const val PORT = 8420
-        private const val BOOT = "boot"
+        private const val FRESH = "fresh"
         private var shared: Hub? = null
 
         /** One hub per app, used by both the service and the screen. */
@@ -71,10 +71,11 @@ class HubService : Service() {
             setReferenceCounted(false); acquire(); AutoCloseable { release() }
         }
 
-        fun start(c: Context, boot: Boolean = false) { c.startForegroundService(Intent(c, HubService::class.java).putExtra(BOOT, boot)) }
+        /** [fresh] when nobody opened the app: the tablet has just started, or a new version was just installed. The app then comes to the front by itself. */
+        fun start(c: Context, fresh: Boolean = false) { c.startForegroundService(Intent(c, HubService::class.java).putExtra(FRESH, fresh)) }
     }
 }
 
 class BootReceiver : BroadcastReceiver() {
-    override fun onReceive(c: Context, i: Intent) { if (i.action == Intent.ACTION_BOOT_COMPLETED) HubService.start(c, boot = true) }
+    override fun onReceive(c: Context, i: Intent) { if (i.action == Intent.ACTION_BOOT_COMPLETED) HubService.start(c, fresh = true) }
 }

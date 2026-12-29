@@ -195,7 +195,7 @@ class UpdateReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         val updates = Updates(c)
         if (i.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
-            Health.reset(c); updates.installed(); Updates.schedule(c); HubService.start(c)
+            Health.reset(c); updates.installed(); Updates.schedule(c); HubService.start(c, fresh = true)
             return
         }
         if (i.action != Updates.RESULT) return
