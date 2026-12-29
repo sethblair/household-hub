@@ -90,11 +90,13 @@ object Share {
     /** What to call a calendar: the name in the list, else its own, else its website. */
     fun called(x: Line, own: String?) = x.name.ifEmpty { short(own.orEmpty(), 40) }.ifEmpty { x.url.substringAfter("://").substringBefore('/').removePrefix("www.").take(40) }
 
-    /** Null when it is already waiting or already a recipe. */
-    fun add(waiting: List<JsonElement>, recipes: JsonElement?, url: String, title: String, id: String = randomToken(8)): JsonArray? {
-        fun has(l: List<JsonElement>, k: String) = l.any { ((it as? JsonObject)?.get(k) as? JsonPrimitive)?.contentOrNull == url }
-        if (has(waiting, "u") || has((recipes as? JsonArray).orEmpty(), "url")) return null
-        return JsonArray(waiting + buildJsonObject { put("id", id); put("u", url); put("t", title) })
+    /**
+     * Null when it is already waiting. One that is already a recipe goes in too, so the tablet opens it. [at] is when it was
+     * sent, so that a tablet that was off for a while does not open an old one.
+     */
+    fun add(waiting: List<JsonElement>, url: String, title: String, at: Long, id: String = randomToken(8)): JsonArray? {
+        if (waiting.any { ((it as? JsonObject)?.get("u") as? JsonPrimitive)?.contentOrNull == url }) return null
+        return JsonArray(waiting + buildJsonObject { put("id", id); put("u", url); put("t", title); put("at", at) })
     }
 
     /** The name as plain words, for the message on the phone. */

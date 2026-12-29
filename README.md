@@ -72,6 +72,10 @@ Settings lists public calendars and closings lists to read, such as a library's.
 
 Phones and computers reach the tablet's hub through the Tailscale app. After the tablet restarts, the app asks Tailscale to connect (`Tailnet.kt`), if it has been connected on that tablet before. Settings, Screens and backup shows whether it is on, connects it, and opens Tailscale or Android's VPN list, where Always-on VPN keeps it connected.
 
+## Recipes to a phone
+
+"Send to phone" on a recipe shows a code for the phone's camera. One opens the recipe's own website. The other opens `/pick/<key>`, a plain page with that recipe only (`Pick.kt`), kept in memory for a day. A recipe that a phone sends in becomes a favorite, and the wall tablet opens it when nobody is typing or cooking.
+
 ## Test
 
     gradle :hub:test

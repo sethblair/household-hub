@@ -237,9 +237,9 @@ class HubTest {
         suspend fun send(q: String) = client.get("/send/$key?link=$q").bodyAsText()
         suspend fun waiting() = (Json.parseToJsonElement(client.get("/api/docs") { header("Cookie", screen) }.bodyAsText()).jsonObject["mealin"]?.jsonObject?.get("value") as? JsonArray).orEmpty()
         assertTrue("Copy the address" in client.get("/send/$key").bodyAsText())
-        assertEquals("Mac & cheese is on its way to Meals.", send("https://93.184.216.34/mac?a=1&b=2"))
+        assertEquals("Mac & cheese is opening on the tablet, and it's in your favorites.", send("https://93.184.216.34/mac?a=1&b=2"))
         assertEquals("https://93.184.216.34/mac?a=1&b=2", waiting().single().jsonObject["u"]!!.jsonPrimitive.content)
-        assertEquals("Mac & cheese is already in Meals.", send("https%3A%2F%2F93.184.216.34%2Fmac%3Fa%3D1%26b%3D2"))
+        assertEquals("Mac & cheese is already on its way to the tablet.", send("https%3A%2F%2F93.184.216.34%2Fmac%3Fa%3D1%26b%3D2"))
         assertTrue(send("https://93.184.216.34/none").startsWith("No recipe")); assertTrue(send("hello").startsWith("No link")); assertTrue(send("").startsWith("No link"))
         assertTrue(send("https://93.184.216.34/slow").startsWith("That website took too long"))
         for (u in listOf("https://127.0.0.1/", "https://192.168.1.1/", "https://100.90.1.2/", "http://localhost/")) assertTrue(send(u).startsWith("That link can't"), u)
@@ -278,7 +278,7 @@ class HubTest {
             assertEquals("Added Story, times to Around town.", send("webcal://93.184.216.34/cal1.ics"))
             assertEquals("$ip/cal1.ics", list().single()["u"]!!.jsonPrimitive.content)
             assertEquals("That calendar is already in Around town.", send("$ip/cal1.ics"))
-            assertEquals("Soup is on its way to Meals.", send("$ip/soup"))
+            assertEquals("Soup is opening on the tablet, and it's in your favorites.", send("$ip/soup"))
             assertEquals("No recipe or calendar was found there.", send("$ip/other"))
             // A list, with a private address, a page that is no calendar and one that is already there.
             assertEquals("Added 2 calendars to Around town. Already there: 1. Could not be read: Home, 93.184.216.34.",
@@ -317,5 +317,34 @@ class HubTest {
         assertEquals("https://food.example/cr%C3%A8me", Share.link("https://food.example/cr%C3%A8me"))
         for (bad in listOf("", "food", "%", "%zz", "ftp://x.example/", "https://", "https://f.example/" + "a".repeat(3000))) assertNull(Share.link(bad), bad.take(30))
         val (size, path) = Share.qr("http://100.127.255.254:8420/send/" + "a".repeat(64)); assertTrue(size in 21..177 && Regex("[Mhvz0-9 -]+").matches(path))
+    }
+
+    @Test fun `a phone can pick up one recipe with a one-off key, and nothing else`() = hub { h ->
+        val screen = pair(h)
+        val r = client.post("/api/pick") { json("""{"t":"Soup","url":"https://food.example/soup","ing":["1 onion"]}"""); header("Cookie", screen) }
+        assertEquals(HttpStatusCode.OK, r.status); assertTrue("web" in Json.parseToJsonElement(r.bodyAsText()).jsonObject)
+        assertFalse("web" in Json.parseToJsonElement(client.post("/api/pick") { json("""{"t":"Soup","url":"javascript:alert(1)"}"""); header("Cookie", screen) }.bodyAsText()).jsonObject)
+        assertEquals(HttpStatusCode.OK, client.post("/api/pick") { json("""{"t":"Soup","url":"https://food.example/${"湯".repeat(700)}"}"""); header("Cookie", screen) }.status)
+        assertEquals(HttpStatusCode.Unauthorized, client.post("/api/pick") { json("{}") }.status)
+        assertEquals(HttpStatusCode.Unauthorized, client.post("/api/pick") { json("{}"); header("Cookie", "hub_device=" + h.pairing.trust("Phone", Share.KIND).second) }.status)
+        for (p in listOf("/pick/x", "/pick/", "/pick/../api/docs", "/pick/%2e%2e/api/docs", "/pick//api/docs", "/pick/${screen.substringAfter('=')}")) client.get(p).let { a -> assertTrue(a.status != HttpStatusCode.OK && "\"rev\"" !in a.bodyAsText(), "$p ${a.status}") }
+        assertEquals(HttpStatusCode.Forbidden, client.get("/pick/x") { header("Host", "evil.example") }.status)
+    }
+
+    @Test fun `a recipe page escapes everything, ends after a day and does not pile up`() {
+        var t = 0L; val p = Pick { t }
+        val bad = "<img src=x onerror=alert(1)>\"'"
+        val o = buildJsonObject { put("t", "$bad {{need}}"); put("about", bad); put("url", "https://food.example/a?b=1&c='x'"); put("img", "data:image/svg+xml;base64,AAAA"); putJsonArray("ing") { add(bad); add(""); add(JsonNull) }; putJsonArray("steps") { add(bad) } }
+        val key = p.add(o); val html = assertNotNull(p.page(key))
+        assertFalse("<img" in html); assertFalse("alert(1)>" in html); assertTrue("&#39;x&#39;" in html && "{{need}}" in html); assertEquals(1, Regex("checkbox\"><").findAll(html).count())
+        assertTrue("<img src=\"data:image/png;base64,AAAA\"" in Pick.html(JsonObject(o + ("img" to JsonPrimitive("data:image/png;base64,AAAA")))))
+        for (u in listOf("http://food.example/", "https://a b", "https://x\"y", "https://f.example/" + "a".repeat(900), "")) assertNull(Pick.website(buildJsonObject { put("url", u) }), u.take(30))
+        assertNull(p.page("x")); assertNull(p.page(null)); t = Pick.LIFETIME_MS; assertNull(p.page(key))
+        val first = p.add(o); repeat(Pick.MOST) { p.add(o) }; assertNull(p.page(first))
+    }
+
+    @Test fun `a link that is waiting is not added twice, and carries its time`() {
+        val one = assertNotNull(Share.add(emptyList(), "https://f.example/", "Soup", 5)); assertEquals("5", one[0].jsonObject["at"].toString())
+        assertNull(Share.add(one, "https://f.example/", "Soup", 6)); assertEquals(2, Share.add(one, "https://f.example/b", "Stew", 6)?.size)
     }
 }

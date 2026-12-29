@@ -95,6 +95,8 @@ class Hub(private val store: Store, private val web: (String) -> ByteArray?, val
             }
             // A phone's share button has no cookie. Its key is in the address and is checked there, and it opens nothing else.
             if (path.startsWith("/send/")) return@intercept
+            // A recipe for a phone's camera. Its one-off key is in the address too, and only that recipe is behind it.
+            if (path.startsWith("/pick/") && call.request.httpMethod == HttpMethod.Get) return@intercept
             val device = pairing.deviceFor(call.request.cookies[COOKIE])?.takeIf { it.kind != Share.KIND }
             if (device != null) {
                 // The Mac app may only hand over what was chosen there. It cannot read the household's data, and screens cannot pose as it.
@@ -138,6 +140,19 @@ class Hub(private val store: Store, private val web: (String) -> ByteArray?, val
                 val sent = call.request.queryString()
                 if (!sent.startsWith("link=")) return@get call.page("send.html")
                 call.respondText(receive(phone, sent.removePrefix("link="), call.parameters["key"]!!, call.request.headers["Host"].orEmpty()))
+            }
+
+            // Two codes for a phone's camera: the recipe's own web page, which works anywhere, and the tablet's copy of it.
+            // A link too long for a code is left out, so the other one still works.
+            post("/api/pick") {
+                val recipe = call.json(Pick.MOST_SENT)
+                fun JsonObjectBuilder.code(name: String, text: String?) = text?.let { runCatching { Share.qr(it) }.getOrNull() }?.let { (size, path) -> putJsonObject(name) { put("size", size); put("path", path) } }
+                val address = call.address()
+                call.send(buildJsonObject { code("web", Pick.website(recipe)); code("tablet", address?.let { "$it/pick/${pick.add(recipe)}" }) })
+            }
+            get("/pick/{key}") {
+                val html = pick.page(call.parameters["key"]) ?: return@get call.respondText("This recipe is no longer here. Tap Send to phone on the tablet again.", status = HttpStatusCode.NotFound)
+                call.respondText(html, ContentType.Text.Html)
             }
 
             post("/api/pair") {
@@ -367,6 +382,7 @@ class Hub(private val store: Store, private val web: (String) -> ByteArray?, val
         }
     }
 
+    private val pick = Pick()
     private val reading = Semaphore(2)
 
     /** Takes in what a phone shared. Returns what to tell the person. */
@@ -390,12 +406,12 @@ class Hub(private val store: Store, private val web: (String) -> ByteArray?, val
             var full = false; var there = false
             withContext(Dispatchers.IO) {
                 swap(Share.DOC) { l ->
-                    full = l.size >= Share.MOST; val more = if (full) null else Share.add(l, store.all()["recipes"]?.value, x.url, title)
+                    full = l.size >= Share.MOST; val more = if (full) null else Share.add(l, x.url, title, System.currentTimeMillis())
                     there = !full && more == null
                     more ?: JsonArray(l)
                 }
             }
-            return if (full) "Too many recipes are waiting. Open the tablet first." else if (there) "$title is already in Meals." else "$title is on its way to Meals."
+            return if (full) "Too many recipes are waiting. Open the tablet first." else if (there) "$title is already on its way to the tablet." else "$title is opening on the tablet, and it's in your favorites."
         } finally { reading.release() }
     }
 

@@ -12,7 +12,7 @@ addEventListener('fetch',e=>{const r=e.request,u=new URL(r.url);if(r.method!=='G
 // A server without power gives no error, only silence. The page syncs one request at a time, so end that wait.
 if(u.pathname==='/api/docs')return e.respondWith(ask(r,2*SLOW).catch(()=>Response.error()));
 // Pages about the hub itself are of no use without it.
-if(u.pathname.startsWith('/api/')||/^\/(pair|devices|calendar|update|routines|share|sw\.js|send\/.*)$/.test(u.pathname))return;
+if(u.pathname.startsWith('/api/')||/^\/(pair|devices|calendar|update|routines|share|pick\/.*|sw\.js|send\/.*)$/.test(u.pathname))return;
 e.respondWith((async()=>{const old=async()=>{const a=await caches.match(u.pathname,{cacheName:NAME});if(!a||u.pathname!=='/')return a;
 // The start page asks the hub in a way that no worker can cut short, so tell it not to ask.
 return new Response((await a.text()).replace('<script src="/_hub/start.js">','<script>var HUB_DOWN=1</script>$&'),{headers:a.headers})};
