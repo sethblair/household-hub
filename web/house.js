@@ -14,7 +14,7 @@ BLOCKS.house=['House',2,2,1,1];
 
 const SAMPLE_HOUSE=()=>[
 {id:'l1',room:'Living room',name:'Floor lamp',icon:'hs-lamp',src:'Govee',kind:'light',can:['b','k','c'],on:1,b:70,k:2700,c:'',fav:1},
-{id:'l2',room:'Living room',name:'TV light bars',icon:'hs-bars',src:'Govee',kind:'light',can:['b','k','c'],on:1,b:45,k:4000,c:'#2f6bff',fav:1},
+{id:'l2',room:'Living room',name:'TV light bars',icon:'hs-bars',src:'Govee',kind:'light',can:['b','k','c'],on:1,b:45,k:4000,c:'#0000ff',fav:1},
 {id:'l3',room:'Living room',name:'Ceiling light',icon:'hs-bulb',src:'Wiz',kind:'light',can:['b','k'],on:0,b:80,k:4000,c:''},
 {id:'l4',room:'Living room',name:'Fan',icon:'hs-fan',src:'Smart Life',kind:'plug',can:[],on:0},
 {id:'k1',room:'Kitchen',name:'Counter strip',icon:'hs-strip',src:'Govee',kind:'light',can:['b','k','c'],on:1,b:100,k:5000,c:''},
@@ -49,10 +49,11 @@ const hsNow=()=>hsLive&&!document.hidden&&houseSource.load();
 if(hsLive){let last=0;const showing=()=>cur==='house'||cur==='home'&&!!$('.k-house');setInterval(()=>{if(!document.hidden&&showing()&&Date.now()-last>(cur==='house'?4000:12000)){last=Date.now();hsNow()}},1000);addEventListener('load',hsNow);document.addEventListener('visibilitychange',()=>{last=0})}
 const HS_SCENES={
 Dinner:d=>d.room==='Kitchen'&&d.kind==='light'?{on:1,b:50,k:2700,c:''}:d.room==='Living room'&&d.kind==='light'?{on:1,b:30,k:2700,c:''}:null,
-Movie:d=>d.kind!=='light'||d.room==='Bedroom'||d.room==='Outside'?null:d.id==='l2'?{on:1,b:25,c:'#7a3cff'}:{on:0},
+Movie:d=>d.kind!=='light'||d.room==='Bedroom'||d.room==='Outside'?null:d.id==='l2'?{on:1,b:25,c:'#7d00ff'}:{on:0},
 Goodnight:d=>d.id==='b1'?{on:1,b:10,k:2200,c:''}:d.kind==='light'?{on:0}:null};
-const HS_COLORS=[['#ff3b30','Red'],['#ff8a3d','Orange'],['#ffcf33','Yellow'],['#4fc36b','Green'],['#2ec4c6','Teal'],['#2f6bff','Blue'],['#7a3cff','Violet'],['#ff5fa2','Pink']];
-const HS_WHITES=[[2200,'Candle'],[2700,'Warm'],[4000,'Neutral'],[6500,'Daylight']];
+// Pure colors. Anything paler looks washed out on a real light.
+const HS_COLORS=[['#ff0000','Red'],['#ff5a00','Orange'],['#ffb400','Yellow'],['#00ff00','Green'],['#00ffc8','Teal'],['#0000ff','Blue'],['#7d00ff','Violet'],['#ff0078','Pink']];
+const HS_WHITES=[[2200,'Candle'],[2700,'Warm white'],[4000,'Neutral'],[6500,'Cool white']];
 
 /* color */
 const hsRgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)),hsHex=a=>'#'+a.map(v=>Math.round(v).toString(16).padStart(2,'0')).join('');
@@ -101,12 +102,12 @@ function hsSheet(id){const d=hsGet(id);if(!d)return;HS.open=id;const f=k=>d.can.
 sheet(`${hd(d.name)}<p class="dim">${esc(d.room)}. ${esc(d.src)}${houseSource.sample?', sample device':''}.</p>${hsLive?`<button class="btn q" style="margin-top:14px" data-hs="edit">Name and room</button>`:''}
 ${d.lost?`<p style="margin-top:18px">This device hasn’t been found on your Wi-Fi yet. Check that it has power.</p><button class="btn" style="margin-top:14px" data-hs="at" data-id="${esc(id)}">Enter its address</button>`:d.off?`<p style="margin-top:18px">This device isn’t responding. It may be unplugged or off the Wi-Fi.</p>`:`<div class="seg hs-w">${[[1,'On'],[0,'Off']].map(([v,l])=>`<button class="btn" data-hs="power" data-id="${v}">${l}</button>`).join('')}</div>`}
 ${f('b')?`<label for="hs-b">Brightness <b id="hs-bv"></b></label><input id="hs-b" class="hs-range" type="range" min="1" max="100">`:''}
-${f('k')?`<h3>White</h3><div class="hs-sw">${HS_WHITES.map(([k,n])=>`<button data-hs="white" data-id="${k}" style="--c:${hsWhite(k)}"><i></i>${n}</button>`).join('')}</div>`:''}
+${f('k')?`<h3>White</h3><div class="hs-sw">${HS_WHITES.filter(([k])=>k>=2700||!(d.warmest>2400)).map(([k,n])=>`<button data-hs="white" data-id="${k}" style="--c:${hsWhite(k)}"><i></i>${n}</button>`).join('')}</div>`:''}
 ${f('c')?`<h3>Color</h3><div class="hs-sw">${HS_COLORS.map(([c,n])=>`<button data-hs="color" data-id="${c}" style="--c:${c}"><i></i>${n}</button>`).join('')}</div>`:''}
 <button class="btn q" style="margin-top:28px" data-hs="fav"></button>`);
 const r=$('#hs-b');if(r){r.oninput=()=>{r.style.setProperty('--v',r.value+'%');$('#hs-bv').textContent=r.value+'%'};r.onchange=()=>{hsSend(id,{on:1,b:+r.value});hsMark()}}hsMark()}
 function hsMark(){const d=hsGet(HS.open);if(!d)return;$$('[data-hs=power]').forEach(b=>{const on=!!+b.dataset.id===!!d.on;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)});
-$$('[data-hs=white]').forEach(b=>b.setAttribute('aria-pressed',!d.c&&+b.dataset.id===d.k));$$('[data-hs=color]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.id===d.c));
+$$('[data-hs=white]').forEach(b=>b.setAttribute('aria-pressed',!d.c&&Math.min(Math.max(+b.dataset.id,d.warmest||0),d.coolest||1e4)===d.k));$$('[data-hs=color]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.id===d.c));
 const r=$('#hs-b');if(r){r.value=d.b;r.style.setProperty('--v',d.b+'%');r.style.setProperty('--c',hsColor(d));$('#hs-bv').textContent=d.b+'%'}
 const v=$('[data-hs=fav]');if(v)v.textContent=d.fav?'Remove from Favorites':'Add to Favorites'}
 function hsPick(){const all=houseSource.list();sheet(`${hd('Favorites')}<p class="dim">These also come first on the home screen.</p>${[...new Set(all.map(d=>d.room))].map(r=>`<h3>${esc(r)}</h3>${all.filter(d=>d.room===r).map(d=>`<button class="hs-v" data-hs="fav" data-id="${esc(d.id)}" aria-pressed="${!!d.fav}">${ic(d.icon)}<span>${esc(d.name)}</span>${ic('heart')}</button>`).join('')}`).join('')}`)}

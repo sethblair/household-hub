@@ -19,7 +19,23 @@ import java.util.Base64
 data class Gadget(
     val id: String, val src: String, val at: String, val name: String, val room: String, val kind: String, val can: List<String>,
     val warmest: Int = 2700, val coolest: Int = 6500, val dimmest: Int = 1, val fav: Boolean = false, val sure: Boolean = true, val tuya: TuyaPoints? = null,
-)
+) {
+    /** Some lights have colors but no white setting. White is mixed from the colors on those. */
+    val mixes get() = "c" in can && "k" !in can
+    val does get() = if (mixes) can + "k" else can
+}
+
+object Tint {
+    val WHITES = listOf(2200, 2700, 4000, 6500)
+    private val MIX = listOf(listOf(255, 146, 39), listOf(255, 167, 87), listOf(255, 206, 166), listOf(255, 254, 250))
+    fun white(kelvin: Int): String {
+        val k = kelvin.coerceIn(WHITES.first(), WHITES.last()); val i = WHITES.indexOfLast { it <= k }.coerceAtMost(WHITES.size - 2)
+        val t = (k - WHITES[i]).toDouble() / (WHITES[i + 1] - WHITES[i])
+        return MIX[i].zip(MIX[i + 1]).joinToString("", "#") { (a, b) -> "%02x".format(Math.round(a + (b - a) * t)) }
+    }
+    /** The colors that House offered before 0.38. Saved routines still ask for them, and they look washed out on a real light. */
+    val PALE = mapOf("#ff3b30" to "#ff0000", "#ff8a3d" to "#ff5a00", "#ffcf33" to "#ffb400", "#4fc36b" to "#00ff00", "#2ec4c6" to "#00ffc8", "#2f6bff" to "#0000ff", "#7a3cff" to "#7d00ff", "#ff5fa2" to "#ff0078")
+}
 
 /** What a person asked for. Null means leave it as it is. */
 data class Wish(val on: Boolean?, val b: Int?, val k: Int?, val c: String?)
@@ -86,7 +102,7 @@ class House(private val store: Store, private val vault: Vault?, private val wiz
 
     private fun shown(g: Gadget) = state(g.id).let { s ->
         buildJsonObject {
-            put("id", g.id); put("src", g.src); put("name", g.name); put("room", g.room); put("kind", g.kind); put("can", JsonArray(g.can.map(::JsonPrimitive)))
+            put("id", g.id); put("src", g.src); put("name", g.name); put("room", g.room); put("kind", g.kind); put("can", JsonArray(g.does.map(::JsonPrimitive)))
             put("fav", if (g.fav) 1 else 0); put("on", if (s.on) 1 else 0); put("off", if (s.misses >= MISSES || g.at.isEmpty() || s.readAt > 0 && !s.seen) 1 else 0)
             put("b", s.b ?: 100); put("k", s.k ?: 2700); put("c", s.c ?: ""); put("warmest", g.warmest); put("coolest", g.coolest)
             if (g.tuya != null && g.at.isEmpty()) put("lost", 1)
@@ -102,7 +118,7 @@ class House(private val store: Store, private val vault: Vault?, private val wiz
             val got = wiz.read(mine.associate { it.id.removePrefix("wiz-") to InetAddress.getByName(it.at) }, mine.filter { state(it.id).misses < MISSES }.map { it.id.removePrefix("wiz-") }.toSet())
             mine.forEach { g ->
                 val r = got[g.id.removePrefix("wiz-")]
-                keep(g.id, start) { s -> if (r == null) s.copy(misses = s.misses + 1) else s.copy(on = r.on, b = r.brightness ?: s.b, k = r.kelvin ?: s.k, c = sameColor(s.c, r.color), misses = 0) }
+                keep(g.id, start) { s -> if (r == null) s.copy(misses = s.misses + 1) else s.copy(on = r.on, b = r.brightness ?: s.b, k = whiteOf(g, s, r.kelvin, r.color), c = if (mixed(g, s, r.color) != null) null else sameColor(s.c, r.color), misses = 0) }
             }
             // The router may have given a silent device a new address.
             // Everything can be new after a power cut, and the Wi-Fi may come back later than this device. A light that is
@@ -126,7 +142,7 @@ class House(private val store: Store, private val vault: Vault?, private val wiz
             for (g in mine.filter { start - state(it.id).readAt >= every }.sortedBy { state(it.id).readAt }.take(4)) {
                 try {
                     val r = govee.read(key, g.at.substringBefore('|'), g.at.substringAfter('|'))
-                    keep(g.id, start) { s -> if (!r.online) s.copy(misses = MISSES) else s.copy(on = r.on, b = r.brightness ?: s.b, k = r.kelvin ?: s.k, c = r.color, misses = 0) }
+                    keep(g.id, start) { s -> if (!r.online) s.copy(misses = MISSES) else s.copy(on = r.on, b = r.brightness ?: s.b, k = whiteOf(g, s, r.kelvin, r.color), c = if (mixed(g, s, r.color) != null) null else r.color, misses = 0) }
                     note(GOVEE, null)
                 } catch (e: IOException) {
                     synchronized(this) { live[g.id] = state(g.id).copy(readAt = start) }
@@ -151,7 +167,7 @@ class House(private val store: Store, private val vault: Vault?, private val wiz
                     pool.execute {
                         val key = keys[device]
                         val got = if (key == null) null else runCatching { synchronized(line(device)) { tuya.read(place(parts[0]), device, key, parts.flatMap { it.tuya!!.all }) } }.getOrNull()
-                        for (g in parts) keep(g.id, start) { s -> if (got == null) s.copy(misses = s.misses + 1) else g.tuya!!.reading(got).let { r -> s.copy(on = if (g.tuya.switch in got) r.on else s.on, b = r.brightness ?: s.b, k = r.kelvin ?: s.k, c = sameColor(s.c, r.color), misses = 0) } }
+                        for (g in parts) keep(g.id, start) { s -> if (got == null) s.copy(misses = s.misses + 1) else g.tuya!!.reading(got).let { r -> s.copy(on = if (g.tuya.switch in got) r.on else s.on, b = r.brightness ?: s.b, k = whiteOf(g, s, r.kelvin, r.color), c = if (mixed(g, s, r.color) != null) null else sameColor(s.c, r.color), misses = 0) } }
                     }
                 }
                 pool.shutdown(); pool.awaitTermination(1, java.util.concurrent.TimeUnit.MINUTES)
@@ -229,7 +245,7 @@ class House(private val store: Store, private val vault: Vault?, private val wiz
         if (g.at.isEmpty()) throw Problem("${g.name} hasn't been found on your Wi-Fi yet.")
         val p = g.tuya!!; val s = state(g.id)
         val key = tuyaKeys()[p.device] ?: throw Problem("The key for ${g.name} is missing. Add the Tuya details again.", "key")
-        try { synchronized(line(p.device)) { tuya.set(place(g), p.device, key, p.values(w, s.b, s.c)) } }
+        try { synchronized(line(p.device)) { tuya.set(place(g), p.device, key, p.values(w, s.b, s.c ?: s.k?.takeIf { g.mixes }?.let(Tint::white))) } }
         catch (e: TuyaLan.Refused) { throw Problem("${g.name} refused that change. Its key may be out of date.", "key") }
         catch (e: IOException) { throw Problem("${g.name} did not respond. Closing the Smart Life app can help.") }
     }
@@ -241,6 +257,11 @@ class House(private val store: Store, private val vault: Vault?, private val wiz
     }
 
     /** Lights round a color a little. Keep the exact one a person chose when it is the same to the eye. */
+    /** The white that a light without a white setting is mixing from its colors, or null. */
+    private fun mixed(g: Gadget, s: Live, color: String?): Int? = if (!g.mixes || color == null) null else
+        (listOfNotNull(s.k) + Tint.WHITES).firstOrNull { k -> Tint.white(k).let { sameColor(it, color) == it } }
+    private fun whiteOf(g: Gadget, s: Live, kelvin: Int?, color: String?) = if (g.mixes) mixed(g, s, color) else kelvin ?: s.k
+
     private fun sameColor(old: String?, new: String?): String? {
         if (old.isNullOrEmpty() || new == null) return new
         fun parts(h: String) = listOf(1, 3, 5).map { h.substring(it, it + 2).toInt(16) }
@@ -302,16 +323,17 @@ class House(private val store: Store, private val vault: Vault?, private val wiz
 
     fun set(id: String, w: Wish): JsonObject {
         val g = gadget(id)
-        val wish = Wish(w.on, w.b?.takeIf { "b" in g.can }?.coerceIn(g.dimmest, 100), w.k?.takeIf { "k" in g.can }?.coerceIn(g.warmest, g.coolest), w.c?.takeIf { "c" in g.can })
+        val wish = Wish(w.on, w.b?.takeIf { "b" in g.can }?.coerceIn(g.dimmest, 100), w.k?.takeIf { "k" in g.does }?.coerceIn(g.warmest, g.coolest), w.c?.takeIf { "c" in g.can }?.let { Tint.PALE[it.lowercase()] ?: it })
         if (wish == Wish(null, null, null, null)) throw Problem("${g.name} can't do that.")
-        if (g.src == WIZ) setWiz(g, wish) else if (g.tuya != null) setTuyaDevice(g, wish) else try {
-            govee.set(key(GOVEE)?.let { String(it) } ?: throw Problem("Add the Govee key first."), g.at.substringBefore('|'), g.at.substringAfter('|'), wish.on, wish.b, wish.k, wish.c)
+        val sent = if (g.mixes && wish.k != null && wish.c == null) wish.copy(k = null, c = Tint.white(wish.k)) else wish
+        if (g.src == WIZ) setWiz(g, sent) else if (g.tuya != null) setTuyaDevice(g, sent) else try {
+            govee.set(key(GOVEE)?.let { String(it) } ?: throw Problem("Add the Govee key first."), g.at.substringBefore('|'), g.at.substringAfter('|'), sent.on, sent.b, sent.k, sent.c)
         } catch (e: Govee.KeyRefused) { throw Problem("Govee no longer accepts the key. Add a new one under Connections.", "key") }
         catch (e: Govee.Busy) { throw Problem(e.message!!) }
         catch (e: IOException) { throw Problem("${g.name} did not respond.") }
         synchronized(this) {
             val s = state(id)
-            live[id] = s.copy(on = wish.on ?: true, b = wish.b ?: s.b, k = wish.k ?: s.k, c = if (wish.k != null) null else wish.c ?: s.c, misses = 0, seen = true, setAt = now())
+            live[id] = s.copy(on = wish.on ?: true, b = wish.b ?: s.b, k = if (g.mixes && wish.c != null) null else wish.k ?: s.k, c = if (wish.k != null && wish.c == null) null else wish.c ?: s.c, misses = 0, seen = true, setAt = now())
         }
         return shown(gadget(id))
     }

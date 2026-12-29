@@ -24,7 +24,7 @@ let out = ''; hub.stdout.on('data', d => out += d); hub.stderr.on('data', d => /
   const box = await p.locator('.hs-t >> nth=0').boundingBox(); await p.mouse.move(box.x + 20, box.y + 40); await p.mouse.down(); for (let i = 1; i <= 8; i++) await p.mouse.move(box.x + 20 + i * (box.width * .7 - 20) / 8, box.y + 40); await p.mouse.up();
   await until(async () => { const d = await named('Wiz light 1'); return d.on === 1 && d.b > 55 && d.b < 85 }, 'dimmed by sliding'); console.log('ok tap and slide');
 
-  await p.evaluate(() => HS_ACT.open(houseSource.list()[0].id)); await shot('sheet'); await p.locator('#sheet [data-hs="color"]').nth(1).click(); await until(async () => (await named('Wiz light 1')).c, 'color');
+  await p.evaluate(() => HS_ACT.open(houseSource.list()[0].id)); await p.locator('#sheet').evaluate(e => e.scrollTop = 1e4); await shot('sheet'); assert.deepEqual(await p.locator('[data-hs="white"]').allTextContents(), ['Candle', 'Warm white', 'Neutral', 'Cool white']); await p.locator('#sheet [data-hs="color"]').nth(1).click(); await until(async () => (await named('Wiz light 1')).c, 'color');
   await p.locator('#sheet [data-hs="white"]').first().click(); await until(async () => !(await named('Wiz light 1')).c, 'white');
   await p.click('text=Name and room'); await p.fill('#hs-nm', 'Floor <b>lamp'); await p.fill('#hs-rm', 'Living room'); await p.click('text=Blink it'); await shot('name');
   await new Promise(r => setTimeout(r, 6000)); assert.equal(await p.inputValue('#hs-nm'), 'Floor <b>lamp', 'typing survives a refresh');

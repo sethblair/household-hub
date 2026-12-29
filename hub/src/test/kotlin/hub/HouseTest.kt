@@ -35,7 +35,7 @@ class HouseTest {
         val l = light(21); val h = house(l); h.findWiz(); val id = h.look()[0].s("id")
         h.set(id, Wish(null, 30, null, "#ff3b30"))
         assertEquals("true", l.pilot.s("state")); assertEquals("30", l.pilot.s("dimming")); assertFalse("temp" in l.pilot)
-        assertEquals(listOf("1", "30", "#ff3b30"), h.look()[0].let { listOf(it.s("on"), it.s("b"), it.s("c")) })
+        assertEquals(listOf("1", "30", "#ff0000"), h.look()[0].let { listOf(it.s("on"), it.s("b"), it.s("c")) })
         h.set(id, Wish(null, null, 9000, null))
         assertEquals("6500", l.pilot.s("temp"), "kept within what the light can do")
         assertEquals("", h.look()[0].s("c"))
@@ -138,5 +138,31 @@ class HouseTest {
         g.busy = true; assertTrue("fewer" in assertFailsWith<House.Problem> { h.set(d[0].s("id"), Wish(true, null, null, null)) }.message!!); g.busy = false
         h.edit(d[0].s("id"), "Corner", "Den", null); h.loadGovee(); assertEquals("Corner", h.look()[0].s("name"))
         h.dropKey("Govee"); assertTrue(h.look().isEmpty())
+    }
+
+    @Test fun `every color is pure on every brand`() {
+        val points = TuyaPoints("d", 20, 21, 22, 10, 1000, 23, 0, 1000, 24)
+        assertEquals(8, Tint.PALE.size)
+        for (c in Tint.PALE.values) {
+            val w = Wiz.params(null, null, null, c)
+            assertEquals(listOf("0", "0"), listOf(w.s("w"), w.s("c")), c); assertEquals("0", listOf("r", "g", "b").minOf { w.s(it).toInt() }.toString(), c)
+            assertEquals("03e8", points.values(Wish(null, null, null, c), 100, null)[24]!!.content.substring(4, 8), c)
+        }
+        // A routine saved with the old, softer red.
+        val g = FakeGovee().also { open += it }; val h = house(govee = g); h.setKey("Govee", g.key); h.set(h.look()[0].s("id"), Wish(null, null, null, "#ff3b30"))
+        assertEquals("colorRgb" to 0xff0000, g.sent.last())
+    }
+
+    @Test fun `whites on a light that only has colors`() {
+        val g = FakeGovee(whites = false).also { open += it }; val h = house(govee = g); h.setKey("Govee", g.key)
+        val d = h.look()[0]; val id = d.s("id"); assertEquals("""["b","c","k"]""", d["can"].toString()); assertEquals("#2f6bff", d.s("c"))
+        for (k in listOf(2700, 6500)) {
+            h.set(id, Wish(null, null, k, null)); assertEquals("colorRgb" to Tint.white(k).drop(1).toInt(16), g.sent.last())
+            time += 100_000; assertEquals(listOf("", "$k"), h.look()[0].let { listOf(it.s("c"), it.s("k")) }, "read back as a white")
+        }
+        h.set(id, Wish(null, null, null, "#0000ff")); time += 100_000; assertEquals("#0000ff", h.look()[0].s("c"))
+        // A Smart Life light keeps its white when it is dimmed.
+        val only = TuyaPoints("d", 20, 21, 22, color = 24)
+        val v = only.values(Wish(null, 50, null, null), 100, Tint.white(2700)); assertEquals("colour", v[21]!!.content); assertEquals("01f4", v[24]!!.content.takeLast(4))
     }
 }

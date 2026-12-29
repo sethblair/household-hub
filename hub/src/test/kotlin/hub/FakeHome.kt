@@ -60,7 +60,7 @@ class FakeWiz(val ip: String, val mac: String, val module: String = "ESP01_SHRGB
 }
 
 /** A stand-in for Govee's service with a lamp, a plug and a thermometer. */
-class FakeGovee(val key: String = "test-key-1234567890") : AutoCloseable {
+class FakeGovee(val key: String = "test-key-1234567890", private val whites: Boolean = true) : AutoCloseable {
     val sent = CopyOnWriteArrayList<Pair<String, Int>>()
     @Volatile var reads = 0
     @Volatile var busy = false
@@ -71,7 +71,7 @@ class FakeGovee(val key: String = "test-key-1234567890") : AutoCloseable {
             val (code, text) = when {
                 x.requestHeaders.getFirst("Govee-API-Key") != key -> 401 to """{"code":401,"message":"no"}"""
                 busy -> 429 to "{}"
-                x.requestURI.path.endsWith("/user/devices") -> 200 to DEVICES
+                x.requestURI.path.endsWith("/user/devices") -> 200 to if (whites) DEVICES else DEVICES.replace("\"instance\":\"colorTemperatureK\"", "\"instance\":\"other\"")
                 else -> {
                     val payload = Json.parseToJsonElement(body).jsonObject["payload"]!!.jsonObject
                     if (x.requestURI.path.endsWith("/state")) {
