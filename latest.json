@@ -1,8 +1,8 @@
 {
- "code": 39,
- "name": "0.39",
- "file": "v0.39/household-0.39.apk",
- "sha256": "b5cbf82c1e34ad851cecad521410ffe91dff0ea582f3b158d4b34dfba6293e23",
- "size": 11749753,
- "notes": "The app now comes back to the screen by itself after an update. Sending from a phone gives an answer sooner when a website is slow."
+ "code": 40,
+ "name": "0.40",
+ "file": "v0.40/household-0.40.apk",
+ "sha256": "b44bb46c4bef938d4c8d4127527e25e1ee1ca65132e576f708efceae69ed85c0",
+ "size": 11757945,
+ "notes": "Tailscale connects again by itself after the tablet restarts, and Settings shows whether it is on."
 }
