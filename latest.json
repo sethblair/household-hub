@@ -1,8 +1,8 @@
 {
- "code": 36,
- "name": "0.36",
- "file": "v0.36/household-0.36.apk",
- "sha256": "1e0dfe8a2db055d2682de08bf9c23d13efeedcb1944939eafcdde69a3a5069a7",
+ "code": 37,
+ "name": "0.37",
+ "file": "v0.37/household-0.37.apk",
+ "sha256": "95f918c7f617ed882bf40ec8e9c4194d3a23333bd60e16c7efbb5e6a98208024",
  "size": 11745657,
- "notes": "A Sleep tile in the Apps block on Home that starts the screensaver."
+ "notes": "A likely fix for rain on Home that stopped moving, and steadier rain and snow. Clouds now hold still while it rains or snows."
 }
