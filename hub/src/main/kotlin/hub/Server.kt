@@ -24,6 +24,7 @@ private const val COOKIE = "hub_device"
 private const val MAX_BODY = 20 * 1024 * 1024
 private const val SMALL_BODY = 16 * 1024
 private const val REMOVED = "This share button was removed."
+private const val OWN_ADDRESS = "The button sent the tablet's own address, not the page you shared. In the shortcut, that address belongs only in Get Contents of URL, with Shortcut Input right after it."
 private const val YEAR = 365 * 24 * 3600
 private val DAY = Regex("\\d{4}-\\d{2}-\\d{2}")
 
@@ -136,7 +137,7 @@ class Hub(private val store: Store, private val web: (String) -> ByteArray?, val
                     ?: return@get call.respondText("$REMOVED Set it up again on the tablet.", status = HttpStatusCode.Forbidden)
                 val sent = call.request.queryString()
                 if (!sent.startsWith("link=")) return@get call.page("send.html")
-                call.respondText(receive(phone, sent.removePrefix("link=")))
+                call.respondText(receive(phone, sent.removePrefix("link="), call.parameters["key"]!!, call.request.headers["Host"].orEmpty()))
             }
 
             post("/api/pair") {
@@ -369,9 +370,11 @@ class Hub(private val store: Store, private val web: (String) -> ByteArray?, val
     private val reading = Semaphore(2)
 
     /** Takes in what a phone shared. Returns what to tell the person. */
-    private suspend fun receive(phone: Device, sent: String): String {
-        val got = Share.lines(sent)
-        if (got.isEmpty()) return if (sent.length > Share.MOST_SENT) "That is too long to send at once." else "No link came with that. Share a recipe's web page or a calendar."
+    private suspend fun receive(phone: Device, sent: String, key: String, host: String): String {
+        val got = Share.lines(sent, key)
+        // The tablet's own address came, and no web page with it. A link that still holds the key goes nowhere, so no website sees the key.
+        if (got.any { key in it.toString() } || got.isEmpty() && key in sent || got.isNotEmpty() && got.all { it.url.substringAfter("://").substringBefore('/').equals(host, ignoreCase = true) }) return OWN_ADDRESS
+        if (got.isEmpty()) return if (sent.length > Share.MOST_SENT) "That is too long to send at once." else "No link came with that. If you shared a web page, open the shortcut and leave only URLs on in its Receive step."
         if (got.size > Share.MOST_LINES) return "Send up to ${Share.MOST_LINES} calendars at a time."
         if (!reading.tryAcquire()) return "Still reading the last one. Try again in a moment."
         try {

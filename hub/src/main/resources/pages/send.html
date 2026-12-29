@@ -16,20 +16,22 @@ ul{list-style:none;margin:0;padding:0}li{display:flex;flex-wrap:wrap;align-items
 .big{font-size:44px;font-weight:700;letter-spacing:.1em;margin:16px 0 0;color:var(--ink)}a{color:inherit}
 ol{margin:0;padding:0 0 0 1.4em}li{display:list-item;min-height:0;border:0;margin:0 0 14px;padding-left:6px}li::marker{font-weight:700}
 #q{display:block;width:min(320px,80vw);background:#fff;padding:16px;margin:24px 0}#u{font-size:16px}.btn{display:inline-block;font-weight:600;padding:13px 24px;background:var(--ink);color:var(--bg);text-decoration:none}[hidden]{display:none!important}
+.k li{border-left:3px solid var(--line);margin:0 0 8px;padding:4px 0 4px 14px}.k{margin:0 0 28px}
 </style></head><body><main>
 <h1>Send to the tablet</h1><p>This phone can reach the tablet. Recipes go to Meals, and calendars go to Around town.</p>
 <h2>Send something now</h2>
 <form id="f"><label for="t">A link, or a list with one calendar on each line</label><textarea id="t" rows="5" maxlength="4000" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Library | https://…"></textarea><button id="b">Send</button><p class="err" id="r" role="status"></p></form>
-<h2>Add it to the share menu</h2><p>Do this once, in Apple's Shortcuts app. Then you can send from any app with a Share button.</p>
+<h2>Add it to the share menu</h2><p>Do this once, in Apple's Shortcuts app. Then you can send a page from any app with a Share button.</p>
 <label for="u">Your private address</label><input id="u" readonly><button id="c">Copy the address</button><p id="m" role="status" style="margin:10px 0 28px"></p>
 <ol><li>Copy the address above, then <a href="shortcuts://create-shortcut">open a new shortcut</a>.</li>
-<li>Search for <b>URL Encode</b> and add it. Don't paste the address here.</li>
-<li>Tap the info button and turn on <b>Show in Share Sheet</b>. A line that starts with <b>Receive</b> appears at the top. Tap what it receives and leave only <b>URLs</b> and <b>Text</b> on.</li>
-<li>Check that the first action now says Encode <b>Shortcut Input</b>. If not, tap its empty field and choose Shortcut Input.</li>
-<li>Search for <b>Get Contents of URL</b> and add it below. Tap <b>URL</b> and paste the address. Right after it, with no space, add <b>URL Encoded Text</b> from the row above the keyboard.</li>
+<li>Search for <b>Get Contents of URL</b> and add it.</li>
+<li>Tap the info button and turn on <b>Show in Share Sheet</b>. A line that starts with <b>Receive</b> appears at the top. Tap what it receives and leave only <b>URLs</b> on.</li>
+<li>In Get Contents of, clear the field and paste the address. Right after it, with no space, add <b>Shortcut Input</b> from the row above the keyboard.</li>
 <li>Search for <b>Show Content</b> (older iPhones call it <b>Show Result</b>) and add it below.</li>
 <li>Name the shortcut <b>Send to tablet</b> and tap Done.</li></ol>
-<p>To use it, open a recipe or select a list of calendars, tap Share, then Send to tablet. The first time, the iPhone asks if it may connect. Tap Allow. Tailscale has to be on. A button you made earlier for Meals keeps working for links.</p>
+<p>When it is right, it has three steps:</p>
+<ul class="k"><li>Receive <b>URLs</b> from <b>Share Sheet</b></li><li>Get contents of <b>the address</b>, then <b>Shortcut Input</b></li><li>Show <b>Contents of URL</b></li></ul>
+<p>To use it, open a recipe or a calendar's page, tap Share, then Send to tablet. The first time, the iPhone asks if it may connect. Tap Allow. Tailscale has to be on. To send a whole list, use the box above. A button that also has a URL Encode step keeps working.</p>
 <p>Keep the address and the shortcut to yourself, because the key is inside both. It can only add recipes and calendars, and you can remove it on the tablet under Devices.</p>
 <script>
 const $=i=>document.getElementById(i),u=$('u'),to=location.origin+location.pathname+'?link=';u.value=to;

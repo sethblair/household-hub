@@ -23,7 +23,6 @@ object Share {
     const val MOST_SENT = 6000
     private const val LONGEST = 2000
     private val START = Regex("(https?|webcal)://", RegexOption.IGNORE_CASE)
-    private val OWN = Regex("^\\s*https?://[^/\\s]{1,200}/send/[\\w-]{20,200}\\?link=", RegexOption.IGNORE_CASE)
     private val WHOLE = Regex("(https?|webcal)://[^\\s<>\"|]+", RegexOption.IGNORE_CASE)
     private val END = Regex("%20|%0A|%0D|[\\s+<>\"]", RegexOption.IGNORE_CASE)
     private val TAG = Regex("<[^<>]{0,200}>")
@@ -44,15 +43,15 @@ object Share {
 
     /**
      * Everything in what the phone sent. A line can be "Name | link | words to watch for", as on the Sources panel, or any words
-     * with a link in them. One plain link gives one line.
+     * with a link in them. One plain link gives one line. [key] is the button's own, in case that was sent too.
      */
-    fun lines(sent: String): List<Line> {
+    fun lines(sent: String, key: String = ""): List<Line> {
         if (sent.length > MOST_SENT) return emptyList()
-        unwrapped(sent)?.let { return lines(it) }
+        // Out of its wrapping the rest is plain text. It is encoded again, so that a list is still read as a list.
+        if (key.isNotEmpty() && key in sent) return lines(java.net.URLEncoder.encode(without(key, sent), "UTF-8").replace("+", "%20"))
         // Not encoded: a link as it is, so every "%" and "&" in it is its own.
         if (START.containsMatchIn(sent)) return listOfNotNull(link(sent)?.let { Line(it) })
-        // A "+" is a plus here. Only forms use it for a space.
-        val text = runCatching { java.net.URLDecoder.decode(sent.replace("+", "%2B"), "UTF-8") }.getOrNull() ?: return emptyList()
+        val text = decoded(sent) ?: return emptyList()
         return text.lines().flatMap { line ->
             val parts = line.split('|').map { it.trim() }
             val at = parts.indexOfFirst { WHOLE.matches(it) }
@@ -62,16 +61,22 @@ object Share {
     }
 
     /**
-     * The button's own address can end up in what it sends, when it is pasted one step too early in the shortcut. Only what
-     * comes after it was shared. Null when it is not there.
+     * The button's own address can end up in what it sends, when it is pasted into the wrong step of the shortcut. It is taken out
+     * wherever it is and however often it was encoded, and what is left is what was shared. Blank when that is nothing.
      */
-    private fun unwrapped(sent: String): String? {
-        val plain = if (START.containsMatchIn(sent)) sent else runCatching { java.net.URLDecoder.decode(sent.replace("+", "%2B"), "UTF-8") }.getOrNull() ?: return null
-        val own = OWN.find(plain) ?: return null
-        val rest = plain.substring(own.range.last + 1)
-        // Out of its wrapping this is plain text. It is encoded again, so that a list is still read as a list.
-        return if (START.containsMatchIn(rest)) java.net.URLEncoder.encode(rest, "UTF-8").replace("+", "%20") else rest
+    private fun without(key: String, sent: String): String {
+        val own = Regex("(https?://[^/\\s]{1,200})?/send/" + Regex.escape(key) + "((\\?|%3F)link(=|%3D)?)?", RegexOption.IGNORE_CASE)
+        var text = sent
+        repeat(4) {
+            text = own.replace(text, " ")
+            if (START.containsMatchIn(text) || text.isBlank()) return text.trim()
+            text = decoded(text) ?: return ""
+        }
+        return ""
     }
+
+    // A "+" is a plus here. Only forms use it for a space.
+    private fun decoded(s: String) = runCatching { java.net.URLDecoder.decode(s.replace("+", "%2B"), "UTF-8") }.getOrNull()
 
     private fun tidy(url: String) = ("https://" + url.substringAfter("://").substringBefore('#')).takeIf { it.length in 12..LONGEST }
     private fun short(s: String, most: Int) = s.replace(Regex("[\\p{Cntrl}\\s]+"), " ").trim().take(most).trim()

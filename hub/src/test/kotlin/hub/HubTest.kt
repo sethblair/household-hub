@@ -231,7 +231,8 @@ class HubTest {
         } finally { dir.deleteRecursively() }
     }
 
-    @Test fun `a phone's share button can add recipe links and nothing else`() = hub(Recipes { u, _ -> if ("slow" in u) throw java.io.InterruptedIOException("timeout"); if ("picture" in u) error("the phone does not wait for a picture"); if ("none" in u) Recipes.Page("text/html", "<p>".toByteArray()) else Recipes.Page("text/html", """<script type="application/ld+json">{"@type":"Recipe","name":"Mac &amp; cheese","image":"/picture","recipeIngredient":["1 onion"]}</script>""".toByteArray()) }, Around(fetch = { error("no calendar") })) { h ->
+    private val sites = java.util.Collections.synchronizedList(mutableListOf<String>())
+    @Test fun `a phone's share button can add recipe links and nothing else`() = hub(Recipes { u, _ -> sites += u; if ("slow" in u) throw java.io.InterruptedIOException("timeout"); if ("picture" in u) error("the phone does not wait for a picture"); if ("none" in u) Recipes.Page("text/html", "<p>".toByteArray()) else Recipes.Page("text/html", """<script type="application/ld+json">{"@type":"Recipe","name":"Mac &amp; cheese","image":"/picture","recipeIngredient":["1 onion"]}</script>""".toByteArray()) }, Around(fetch = { error("no calendar") })) { h ->
         val (phone, key) = h.pairing.trust("Phone", Share.KIND); val screen = pair(h)
         suspend fun send(q: String) = client.get("/send/$key?link=$q").bodyAsText()
         suspend fun waiting() = (Json.parseToJsonElement(client.get("/api/docs") { header("Cookie", screen) }.bodyAsText()).jsonObject["mealin"]?.jsonObject?.get("value") as? JsonArray).orEmpty()
@@ -242,6 +243,14 @@ class HubTest {
         assertTrue(send("https://93.184.216.34/none").startsWith("No recipe")); assertTrue(send("hello").startsWith("No link")); assertTrue(send("").startsWith("No link"))
         assertTrue(send("https://93.184.216.34/slow").startsWith("That website took too long"))
         for (u in listOf("https://127.0.0.1/", "https://192.168.1.1/", "https://100.90.1.2/", "http://localhost/")) assertTrue(send(u).startsWith("That link can't"), u)
+        // Only the tablet's own address, with the key and without it.
+        val at = client.get("/send/$key").request.url.let { "http://${it.host}:${it.port}" }
+        for (u in listOf("$at/send/$key?link=", "$at/send/$key", "$at/", "http%3A%2F%2F${at.drop(7)}%2Fsend%2F$key%3Flink%3D")) send(u).let { r -> assertTrue(r.startsWith("The button sent the tablet's own address") && key !in r, "$u $r") }
+        // Encoded once more than the link, the address stays in it. Then no website may be asked.
+        fun enc(t: String) = java.net.URLEncoder.encode(t, "UTF-8").replace("+", "%20")
+        val food = "https://93.184.216.34/key"; val own = "$at/send/$key?link="
+        for (x in listOf(food + enc(own), enc(food + enc(own)), enc("$food?from=$key"), "$food?from=$key", enc("A | $food | $key\nB | $food/b"))) assertTrue(send(x).startsWith("The button sent the tablet's own address"), x)
+        assertTrue(sites.none { key in it || "/key" in it }); assertTrue(sites.isNotEmpty())
         assertTrue(send("https://nowhere.invalid/a").startsWith("The tablet can't find nowhere.invalid."))
         assertEquals(1, waiting().size)
         repeat(30) { send("https://93.184.216.34/$it") }; assertEquals(Share.MOST, waiting().size)
@@ -292,11 +301,11 @@ class HubTest {
         assertEquals(listOf(Share.Line("https://food.example/a%20b")), Share.lines(enc("Stew | Food\nhttps://food.example/a%20b\nhttps://food.example/a%20b")), "a page's title comes with its link")
         assertEquals(listOf(Share.Line("https://food.example/a?x=1&y=2")), Share.lines("https://food.example/a?x=1&y=2"), "as it is, from a button made earlier")
         // The button's own address was encoded along with the link, or the link was already encoded inside it.
-        val own = "http://100.90.1.2:8420/send/${"k".repeat(43)}?link="
-        for (x in listOf(enc(own + "https://food.example/a?x=1&y=2"), enc(own + enc("https://food.example/a?x=1&y=2")), own + "https://food.example/a?x=1&y=2", own + enc("https://food.example/a?x=1&y=2")))
-            assertEquals(listOf(Share.Line("https://food.example/a?x=1&y=2")), Share.lines(x), x)
-        assertEquals(2, Share.lines(enc(own + "A | https://a.example/x\nB | https://b.example/x")).size)
-        assertEquals(emptyList(), Share.lines(enc(own + own + own)))
+        val key = "0a".repeat(32); val page = "http://100.90.1.2:8420/send/$key"; val own = "$page?link="
+        for (x in listOf(enc(own + "https://food.example/a?x=1&y=2"), enc(own + enc("https://food.example/a?x=1&y=2")), own + "https://food.example/a?x=1&y=2", own + enc("https://food.example/a?x=1&y=2"), enc(page + "https://food.example/a?x=1&y=2"), enc(enc(own + "https://food.example/a?x=1&y=2")), enc("https://food.example/a?x=1&y=2$own"), "https://food.example/a?x=1&y=2$own", enc("$own\nhttps://food.example/a?x=1&y=2")))
+            assertEquals(listOf(Share.Line("https://food.example/a?x=1&y=2")), Share.lines(x, key), x)
+        assertEquals(2, Share.lines(enc(own + "A | https://a.example/x\nB | https://b.example/x"), key).size)
+        for (x in listOf(own, page, own + own + own, "$own hello", enc(enc(enc(own))))) assertEquals(emptyList(), Share.lines(enc(x), key), x)
         for (bad in listOf("", "%", "%zz", enc("a | b | c"), enc("file:///etc/passwd"), enc("| |"))) assertEquals(emptyList(), Share.lines(bad), bad)
     }
     private fun sha(s: String) = java.security.MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }
