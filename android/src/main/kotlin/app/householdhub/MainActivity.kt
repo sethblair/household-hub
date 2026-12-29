@@ -150,7 +150,7 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 30) web.evaluateJavascript("window.tabletKeyboard?.($keyboard)", null)
     }
 
-    /** All the page can do to the tablet itself: change this app's screen brightness and open Android's settings. */
+    /** All the page can do to the tablet itself: change this app's screen brightness, open Android's settings, and open Tailscale or ask it to connect. */
     private inner class Screen {
         @JavascriptInterface fun setBrightness(level: Double) {
             if (level.isNaN()) return
@@ -164,6 +164,12 @@ class MainActivity : Activity() {
         /** The same for seeing that the tablet's own sleep screen is in front. */
         @JavascriptInterface fun canNotice() = WayBack.allowedToNotice(this@MainActivity)
         @JavascriptInterface fun allowNotice() { runOnUiThread { runCatching { startActivity(Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS)) }.onFailure { openSettings() } } }
+        /** Phones and computers reach this tablet through Tailscale. See [Tailnet]. */
+        @JavascriptInterface fun tailscale() = Tailnet.state(this@MainActivity)
+        @JavascriptInterface fun connectTailscale() { runOnUiThread { Tailnet.connect(this@MainActivity) } }
+        @JavascriptInterface fun openTailscale() { runOnUiThread { Tailnet.open(this@MainActivity) } }
+        /** Android's own list, where a person can have it keep Tailscale connected. */
+        @JavascriptInterface fun openVpn() { runOnUiThread { runCatching { startActivity(Intent(android.provider.Settings.ACTION_VPN_SETTINGS)) }.onFailure { openSettings() } } }
         /** Android does not let an app switch networks itself, so this opens its own list of them. The extras ask for a button that leads back here. */
         @JavascriptInterface fun openWifi() {
             val list = Intent(android.provider.Settings.ACTION_WIFI_SETTINGS)

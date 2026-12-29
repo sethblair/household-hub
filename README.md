@@ -68,6 +68,10 @@ Settings lists public calendars and closings lists to read, such as a library's.
 
 `/share` makes a key for one phone's share button and shows it as a code for the camera. The page it opens on the phone has a box to send a link from, and gives the steps for Apple's Shortcuts app. The button opens `/send/<key>?link=<what was shared>`. A page that holds a recipe goes to `mealin` (`Share.kt`), and the next open screen turns it into a recipe. A calendar or closings list, or up to 12 of them on lines like `Name | link | words to watch for`, goes to Around town's sources once the hub has read it. A key can only add these. It is listed on the Devices page and can be removed there.
 
+## Tailscale on the tablet
+
+Phones and computers reach the tablet's hub through the Tailscale app. After the tablet restarts, the app asks Tailscale to connect (`Tailnet.kt`), if it has been connected on that tablet before. Settings, Screens and backup shows whether it is on, connects it, and opens Tailscale or Android's VPN list, where Always-on VPN keeps it connected.
+
 ## Test
 
     gradle :hub:test

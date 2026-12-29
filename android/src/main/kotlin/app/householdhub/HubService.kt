@@ -9,6 +9,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import hub.CalDav
 import hub.House
 import hub.Hub
@@ -24,6 +26,7 @@ import java.io.FileNotFoundException
 class HubService : Service() {
     private var server: EmbeddedServer<*, *>? = null
     private var wayBack: WayBack? = null
+    private val main = Handler(Looper.getMainLooper())
 
     override fun onBind(intent: Intent?) = null
 
@@ -40,15 +43,19 @@ class HubService : Service() {
         Updates.schedule(this)
         // A tablet that does not allow this must still open the app.
         wayBack = runCatching { WayBack(applicationContext) }.getOrNull()
+        Tailnet.watch(this, main)
         server = embeddedServer(CIO, port = PORT, host = "0.0.0.0") { hub(this@HubService).install(this) }.start()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.getBooleanExtra(FRESH, false) == true) wayBack?.started()
+        val after = intent?.getStringExtra(AFTER)
+        if (after != null) wayBack?.started()
+        if (after == RESTART && server != null) Tailnet.afterRestart(this, main)
         return START_STICKY
     }
 
     override fun onDestroy() {
+        main.removeCallbacksAndMessages(null)
         wayBack?.close()
         server?.stop(200, 1000)
         super.onDestroy()
@@ -56,7 +63,9 @@ class HubService : Service() {
 
     companion object {
         const val PORT = 8420
-        private const val FRESH = "fresh"
+        private const val AFTER = "after"
+        const val RESTART = "restart"
+        const val UPDATE = "update"
         private var shared: Hub? = null
 
         /** One hub per app, used by both the service and the screen. */
@@ -71,11 +80,11 @@ class HubService : Service() {
             setReferenceCounted(false); acquire(); AutoCloseable { release() }
         }
 
-        /** [fresh] when nobody opened the app: the tablet has just started, or a new version was just installed. The app then comes to the front by itself. */
-        fun start(c: Context, fresh: Boolean = false) { c.startForegroundService(Intent(c, HubService::class.java).putExtra(FRESH, fresh)) }
+        /** [after] when nobody opened the app: the tablet has just started, or a new version was just installed. The app then comes to the front by itself. */
+        fun start(c: Context, after: String? = null) { c.startForegroundService(Intent(c, HubService::class.java).putExtra(AFTER, after)) }
     }
 }
 
 class BootReceiver : BroadcastReceiver() {
-    override fun onReceive(c: Context, i: Intent) { if (i.action == Intent.ACTION_BOOT_COMPLETED) HubService.start(c, fresh = true) }
+    override fun onReceive(c: Context, i: Intent) { if (i.action == Intent.ACTION_BOOT_COMPLETED) HubService.start(c, HubService.RESTART) }
 }

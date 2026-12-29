@@ -17,6 +17,9 @@
     <!-- Held only while listening for Smart Life devices, which announce themselves to everyone on the Wi-Fi. -->
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
 
+    <!-- To see whether Tailscale is on this tablet, and to ask it to connect after a restart. No other app is looked up. -->
+    <queries><package android:name="com.tailscale.ipn" /></queries>
+
     <!-- allowBackup is off so household data is never copied to a cloud account. The app has its own locked backup. -->
     <application
         android:label="@string/app_name"

@@ -41,6 +41,11 @@ const want=await A.evaluate(()=>S.events.filter(e=>e.sample).map(e=>e.day).sort(
 await A.evaluate(()=>{const y=key(day(-1));S.events.forEach(x=>{if(x.sample)x.day=key(day(-1,unkey(x.day)))});S.todos.forEach(x=>{if(x.sample&&x.due)x.due=key(day(-1,unkey(x.due)))});S.seed=y;save()});
 await until(()=>B.evaluate(()=>S.seed===key(day(-1))),'old seed');await Promise.all([A.reload(),B.reload()]);
 await until(async()=>(await Promise.all([A,B].map(p=>p.evaluate(()=>S.seed===key(new Date())&&HUB.base.seed===S.seed&&S.events.filter(e=>e.sample).map(e=>e.day).sort().join())))).every(x=>x===want),'sample dates');console.log('ok sample dates move once');
+// The wall tablet shows whether Tailscale is on, and connects it.
+{const T=await A.context().newPage();T.on('pageerror',e=>errs.push(e.message));await T.addInitScript(()=>{let s='off';window.TabletScreen={tailscale:()=>s,connectTailscale(){s='on'},openTailscale(){window.opened=1},openVpn(){}}});await T.goto(U);
+await T.evaluate(()=>{STG.sec='hub';go('settings')});await until(()=>T.isVisible('#hub-tail >> text=Off, so'),'tailscale off');await T.screenshot({path:'/tmp/tail.png'});await T.click('#hub-tail >> text="Connect"');await until(()=>T.isVisible('#hub-tail >> text=Connected, so'),'tailscale on');
+assert.equal(await T.locator('#hub-tail >> text="Connect"').count(),0);await T.click('text="Open Tailscale"');assert.equal(await T.evaluate(()=>window.opened),1);await T.close()}
+await A.evaluate(()=>{STG.sec='hub';go('settings')});assert.equal(await A.locator('#hub-tail .sr').count(),0);console.log('ok tailscale row on the tablet only');
 // The calendar page works, and says this hub has no calendar.
 await A.goto(U+'calendar');await until(async()=>/no calendar/.test(await A.textContent('#now')),'calendar page');console.log('ok calendar page');
 // Remove the laptop.

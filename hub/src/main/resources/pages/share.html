@@ -28,7 +28,7 @@ ol{margin:0;padding:0 0 0 1.4em}li{display:list-item;min-height:0;border:0;margi
 <script>
 const $=i=>document.getElementById(i);
 $('go').onclick=async()=>{$('go').disabled=true;$('e').textContent='';try{const r=await fetch('/api/share',{method:'POST',headers:{'X-Hub':'1','Content-Type':'application/json'},body:'{}'}),j=await r.json();
-if(r.status===401)return location.replace('/pair');if(r.status===503){$('e').textContent='A phone can’t reach the tablet yet. Install Tailscale on the tablet, sign in, then try again.';return}if(!r.ok)throw 0;
+if(r.status===401)return location.replace('/pair');if(r.status===503){$('e').textContent='A phone can’t reach the tablet yet, because Tailscale is off. On the tablet, open Settings, then Screens and backup, and connect it. Then try again.';return}if(!r.ok)throw 0;
 $('q').setAttribute('viewBox',`0 0 ${j.size} ${j.size}`);$('q').firstChild.setAttribute('d',j.path);$('s').hidden=false;$('go').hidden=true}catch{$('e').textContent='The hub did not answer. Try again.'}finally{$('go').disabled=false}};
 </script>
 </main></body></html>
