@@ -1,8 +1,8 @@
 {
- "code": 38,
- "name": "0.38",
- "file": "v0.38/household-0.38.apk",
- "sha256": "bbabbf6515ea6031e7823c44e64e83cf33ee8e9443ba70d5e2904bd7f284c678",
+ "code": 39,
+ "name": "0.39",
+ "file": "v0.39/household-0.39.apk",
+ "sha256": "b5cbf82c1e34ad851cecad521410ffe91dff0ea582f3b158d4b34dfba6293e23",
  "size": 11749753,
- "notes": "Truer light colors in House and Routines. Lights that only have colors now also offer warm and cool white."
+ "notes": "The app now comes back to the screen by itself after an update. Sending from a phone gives an answer sooner when a website is slow."
 }
