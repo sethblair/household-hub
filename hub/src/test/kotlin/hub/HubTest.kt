@@ -231,7 +231,7 @@ class HubTest {
         } finally { dir.deleteRecursively() }
     }
 
-    @Test fun `a phone's share button can add recipe links and nothing else`() = hub(Recipes { u, _ -> if ("none" in u) Recipes.Page("text/html", "<p>".toByteArray()) else Recipes.Page("text/html", """<script type="application/ld+json">{"@type":"Recipe","name":"Mac &amp; cheese","recipeIngredient":["1 onion"]}</script>""".toByteArray()) }, Around(fetch = { error("no calendar") })) { h ->
+    @Test fun `a phone's share button can add recipe links and nothing else`() = hub(Recipes { u, _ -> if ("slow" in u) throw java.io.InterruptedIOException("timeout"); if ("picture" in u) error("the phone does not wait for a picture"); if ("none" in u) Recipes.Page("text/html", "<p>".toByteArray()) else Recipes.Page("text/html", """<script type="application/ld+json">{"@type":"Recipe","name":"Mac &amp; cheese","image":"/picture","recipeIngredient":["1 onion"]}</script>""".toByteArray()) }, Around(fetch = { error("no calendar") })) { h ->
         val (phone, key) = h.pairing.trust("Phone", Share.KIND); val screen = pair(h)
         suspend fun send(q: String) = client.get("/send/$key?link=$q").bodyAsText()
         suspend fun waiting() = (Json.parseToJsonElement(client.get("/api/docs") { header("Cookie", screen) }.bodyAsText()).jsonObject["mealin"]?.jsonObject?.get("value") as? JsonArray).orEmpty()
@@ -240,6 +240,7 @@ class HubTest {
         assertEquals("https://93.184.216.34/mac?a=1&b=2", waiting().single().jsonObject["u"]!!.jsonPrimitive.content)
         assertEquals("Mac & cheese is already in Meals.", send("https%3A%2F%2F93.184.216.34%2Fmac%3Fa%3D1%26b%3D2"))
         assertTrue(send("https://93.184.216.34/none").startsWith("No recipe")); assertTrue(send("hello").startsWith("No link")); assertTrue(send("").startsWith("No link"))
+        assertTrue(send("https://93.184.216.34/slow").startsWith("That website took too long"))
         for (u in listOf("https://127.0.0.1/", "https://192.168.1.1/", "https://100.90.1.2/", "http://localhost/")) assertTrue(send(u).startsWith("That link can't"), u)
         assertTrue(send("https://nowhere.invalid/a").startsWith("The tablet can't find nowhere.invalid."))
         assertEquals(1, waiting().size)

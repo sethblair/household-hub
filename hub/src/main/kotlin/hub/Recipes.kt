@@ -20,12 +20,12 @@ import java.util.concurrent.TimeUnit
 class Recipes(private val fetch: (String, Int) -> Page = ::download) {
     class Page(val type: String, val bytes: ByteArray)
 
-    /** Null when the page has no recipe. Throws when the page cannot be read. */
-    suspend fun read(url: String): JsonObject? = withContext(Dispatchers.IO) {
+    /** Null when the page has no recipe. Throws when the page cannot be read. Without [picture] it is quicker. */
+    suspend fun read(url: String, picture: Boolean = true): JsonObject? = withContext(Dispatchers.IO) {
         val found = recipe(String(fetch(url, MAX_PAGE).bytes, Charsets.UTF_8)) ?: return@withContext null
         val kept = found.filterKeys { it in FIELDS && it != "image" }
-        val picture = imageUrl(found["image"])?.let { runCatching { picture(URI(url).resolve(it).toString()) }.getOrNull() }
-        JsonObject(if (picture == null) kept else kept + ("image" to JsonPrimitive(picture)))
+        val image = if (!picture) null else imageUrl(found["image"])?.let { runCatching { picture(URI(url).resolve(it).toString()) }.getOrNull() }
+        JsonObject(if (image == null) kept else kept + ("image" to JsonPrimitive(image)))
     }
 
     private fun recipe(html: String): JsonObject? = scripts(html).firstNotNullOfOrNull { text ->
@@ -72,6 +72,8 @@ class Recipes(private val fetch: (String, Int) -> Page = ::download) {
 
     companion object {
         private const val MAX_PAGE = 6 * 1024 * 1024
+        /** For one page with all its redirects. A phone waits a minute for its answer, and that can take several pages. */
+        private const val LONGEST_MS = 15_000L
         private const val MAX_PICTURE = 6 * 1024 * 1024
         private val PICTURES = setOf("image/jpeg", "image/png", "image/webp")
         private val FIELDS = setOf("name", "image", "recipeIngredient", "ingredients", "recipeInstructions", "recipeYield", "totalTime", "prepTime", "cookTime", "recipeCuisine")
@@ -100,7 +102,7 @@ class Recipes(private val fetch: (String, Int) -> Page = ::download) {
 
         // The address is looked up once and only a public answer is used, so a name cannot change where it points after the check.
         private val http by lazy {
-            OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).callTimeout(30, TimeUnit.SECONDS)
+            OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).callTimeout(LONGEST_MS, TimeUnit.MILLISECONDS)
                 .dns(object : Dns {
                     override fun lookup(hostname: String) = Dns.SYSTEM.lookup(hostname).also { if (it.isEmpty() || !it.all(::isPublic)) throw java.net.UnknownHostException("not a public address") }
                 }).build()
@@ -111,10 +113,15 @@ class Recipes(private val fetch: (String, Int) -> Page = ::download) {
         /** Reads one public page or file. Also used for local events. */
         internal fun get(start: String, max: Int, accept: String): Page {
             var url = start.toHttpUrl()
+            val end = System.nanoTime() + LONGEST_MS * 1_000_000
             repeat(6) {
                 // Each stop on the way is checked, so a public page cannot send the hub to a private one.
                 require(allowed(url.toString())) { "address not allowed" }
-                http.newCall(Request.Builder().url(url).header("User-Agent", "HouseholdHub/0.1").header("Accept", accept).build()).execute().use { r ->
+                val left = (end - System.nanoTime()) / 1_000_000
+                check(left > 0) { "too slow" }
+                val call = http.newCall(Request.Builder().url(url).header("User-Agent", "HouseholdHub/0.1").header("Accept", accept).build())
+                call.timeout().timeout(left, TimeUnit.MILLISECONDS)
+                call.execute().use { r ->
                     if (r.code in setOf(301, 302, 303, 307, 308)) {
                         url = r.header("Location")?.let(url::resolve) ?: error("redirect to nowhere")
                         return@repeat

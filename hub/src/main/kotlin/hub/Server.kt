@@ -379,7 +379,7 @@ class Hub(private val store: Store, private val web: (String) -> ByteArray?, val
             val x = got.single()
             if (!withContext(Dispatchers.IO) { Recipes.allowed(x.url) }) return refused(x.url)
             // A line from the Sources list says itself what it is.
-            val found = if (x.name.isNotEmpty() || x.words.isNotEmpty()) null else runCatching { recipes.read(x.url) }.getOrElse { return "That website didn't let the tablet read the page." }
+            val found = if (x.name.isNotEmpty() || x.words.isNotEmpty()) null else runCatching { recipes.read(x.url, picture = false) }.getOrElse { return if (it is java.io.InterruptedIOException) "That website took too long to answer. Try again later." else "That website didn't let the tablet read the page." }
             if (found == null) return calendars(phone, got)
             val title = Share.title(found["name"])
             // Removed on the Devices page while the website was answering.
@@ -405,7 +405,7 @@ class Hub(private val store: Store, private val web: (String) -> ByteArray?, val
 
     /** Adds calendars to Around town. Only those that can be read, so a wrong link is noticed on the phone and not later on the tablet. */
     private suspend fun calendars(phone: Device, got: List<Share.Line>): String {
-        val read = got.chunked(3).flatMap { some -> coroutineScope { some.map { x -> async {
+        val read = got.chunked(4).flatMap { some -> coroutineScope { some.map { x -> async {
             x to if (withContext(Dispatchers.IO) { Recipes.allowed(Around.address(x.url)) }) around.read(x.url) else null
         } }.awaitAll() } }
         val (good, bad) = read.partition { it.second != null }

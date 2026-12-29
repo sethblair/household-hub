@@ -42,8 +42,9 @@ class Around(
         val page = address(url)
         val text = fetch(page)
         val today = Instant.ofEpochMilli(now()).atZone(zone()).toLocalDate()
+        // Working out a large calendar takes a lot of memory, so that happens one at a time. Downloads still run side by side.
         return when {
-            text.trimStart('\uFEFF', ' ', '\r', '\n').startsWith("BEGIN:VCALENDAR") -> answer("events", feed(text, today), name = NAME.find(text)?.groupValues?.get(1)?.replace("\\", "")?.let(::plain))
+            text.trimStart('\uFEFF', ' ', '\r', '\n').startsWith("BEGIN:VCALENDAR") -> answer("events", synchronized(kept) { feed(text, today) }, name = NAME.find(text)?.groupValues?.get(1)?.replace("\\", "")?.let(::plain))
             "article-content--wrap closings" in text -> answer("closings", closings(text), Regex("Update (\\d[\\d/]{5,9} [\\d:]{4,8} [AP]M)").find(text)?.groupValues?.get(1))
             else -> error("nothing to read there")
         }
