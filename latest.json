@@ -1,8 +1,8 @@
 {
- "code": 37,
- "name": "0.37",
- "file": "v0.37/household-0.37.apk",
- "sha256": "95f918c7f617ed882bf40ec8e9c4194d3a23333bd60e16c7efbb5e6a98208024",
- "size": 11745657,
- "notes": "A likely fix for rain on Home that stopped moving, and steadier rain and snow. Clouds now hold still while it rains or snows."
+ "code": 38,
+ "name": "0.38",
+ "file": "v0.38/household-0.38.apk",
+ "sha256": "bbabbf6515ea6031e7823c44e64e83cf33ee8e9443ba70d5e2904bd7f284c678",
+ "size": 11749753,
+ "notes": "Truer light colors in House and Routines. Lights that only have colors now also offer warm and cool white."
 }
