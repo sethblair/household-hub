@@ -1,8 +1,8 @@
 {
- "code": 40,
- "name": "0.40",
- "file": "v0.40/household-0.40.apk",
- "sha256": "b44bb46c4bef938d4c8d4127527e25e1ee1ca65132e576f708efceae69ed85c0",
- "size": 11757945,
- "notes": "Tailscale connects again by itself after the tablet restarts, and Settings shows whether it is on."
+ "code": 41,
+ "name": "0.41",
+ "file": "v0.41/household-0.41.apk",
+ "sha256": "ee9ee57797027b0f62033c8c2dacbd31589b1913315ab72fd65a441940344d67",
+ "size": 11774390,
+ "notes": "Send a recipe to your phone, and keep favorites in Meals. A recipe you share from your phone now opens on the tablet. Clearer steps for the phone's share button."
 }
